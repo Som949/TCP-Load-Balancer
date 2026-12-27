@@ -1,0 +1,37 @@
+%% chapter: mechanisms
+%% label: Mechanism · One probe
+%% title: The active probe — non-blocking connect, then poll
+%% subtitle: One fresh socket per probe proves only that a TCP handshake completes within 2 seconds; the sweep runs these one after another.
+%% notice: A refused connect makes poll return immediately with POLLERR; only getsockopt(SO_ERROR) == 0 tells "connected" from "rejected".
+%% notice: poll is used instead of select because select's fd_set is a fixed 1024-bit mask and fd numbers can exceed that.
+%% notice: freeaddrinfo + close run on every path after getaddrinfo succeeds; the only early return is before res exists.
+%% notice: Reaching the listen backlog passes the probe even if the app never calls accept — L4 health is not application health.
+flowchart TB
+  S["socket(AF_INET, SOCK_STREAM, 0)"] --> NB["fcntl(F_SETFL, O_NONBLOCK)"]
+  NB --> GA["getaddrinfo(ip, port, AF_INET / SOCK_STREAM)"]
+  GA -->|"error"| CL0["close(sock) · return false"]
+  GA -->|"ok — res allocated"| CO["connect(sock, res-&gt;ai_addr, ...)"]
+  CO --> R0{"connect result?"}
+  R0 -->|"0 — connected immediately"| UP["is_up = true"]
+  R0 -->|"-1 &amp;&amp; errno == EINPROGRESS"| POLL["poll(pfd{sock, POLLOUT}, 1, 2000 ms)<br/>kernel handshakes in the background"]
+  R0 -->|"-1, other errno"| DOWN["is_up stays false"]
+  POLL --> PR{"poll result?"}
+  PR -->|"0 — timeout · &lt; 0 — error"| DOWN
+  PR -->|"&gt; 0 — socket state changed"| SO["getsockopt(SO_ERROR) — read-and-clear once"]
+  SO --> SO0{"SO_ERROR == 0?"}
+  SO0 -->|"yes — handshake completed"| UP
+  SO0 -->|"no — refused / unreachable"| DOWN
+  UP --> CLEAN["freeaddrinfo(res) · close(sock)"]
+  DOWN --> CLEAN
+  CLEAN --> RET["return is_up"]
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  classDef fail fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  classDef wait fill:#FEF3C7,stroke:#B45309,color:#431407;
+  class S,NB,GA,CO,SO,CLEAN entry;
+  class R0,PR,SO0 step;
+  class UP ok;
+  class CL0,DOWN fail;
+  class POLL wait;

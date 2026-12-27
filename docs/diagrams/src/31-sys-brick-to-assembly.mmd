@@ -1,0 +1,67 @@
+%% chapter: system
+%% label: System · Bricks to assembly
+%% title: From bricks to the assembled load balancer
+%% subtitle: Each small piece from the first chapters has a specific home in the assembled system — nothing is decorative.
+%% notice: A file descriptor and non-blocking mode are the atom; epoll readiness and TCP half-close are the two kernel behaviours built on it.
+%% notice: Buffer + Session + shared_ptr turn a stateless readiness notification into a resumable connection with memory between wakeups.
+%% notice: Backend atomics + the LbAlgorithm vtable let routing decisions and health updates happen from different threads without locking the pool.
+%% notice: The same bricks assemble two ways: blocking threads (ProxyCore) and an event loop (EpollCore); the shared pool and algorithm are identical in both.
+%% notice: Config and logging wrap the outside; signals keep the process alive long enough to report stats.
+flowchart TB
+  subgraph L0["01 · Kernel bricks"]
+    K1["socket fd<br/>socket · bind · listen<br/>accept · connect<br/>recv · send · close"]
+    K2["TCP has two halves<br/>shutdown(SHUT_WR) vs close"]
+    K3["Readiness = epoll<br/>EPOLLIN · EPOLLOUT<br/>level-triggered"]
+    K4["Signals<br/>SIGPIPE ignored<br/>SIGUSR1 awaited"]
+  end
+
+  subgraph L1["02 · Data & state bricks"]
+    D1["Buffer[16384]<br/>head / tail<br/>consume · compact"]
+    D2["Session + shared_ptr<br/>two fds · two buffers<br/>masks"]
+    D3["Backend atomics<br/>status · active_connections<br/>backend_selections"]
+    D4["LbAlgorithm vtable<br/>one interface<br/>three policies"]
+    D5["Logger / Config<br/>plain structs + macros"]
+  end
+
+  subgraph L2["03 · Mechanisms"]
+    M1["Relay direction<br/>recv → buffer → send<br/>partial send · deferred FIN"]
+    M2["Readiness gating<br/>mask follows buffer space<br/>&amp; queued bytes"]
+    M3["Routing pick<br/>round robin · least conn<br/>hash ring"]
+    M4["Active probe<br/>nonblocking connect<br/>poll + SO_ERROR"]
+    M5["Event loop<br/>accept until EAGAIN<br/>sweep timeouts"]
+  end
+
+  subgraph L3["04 · Assembled system"]
+    S1["loadbalancer :8080<br/>ProxyCore (default · threads)<br/>EpollCore (-e · 1..N workers)<br/>HealthChecker + stats thread"]
+    S2["backend pool<br/>:9001 · :9002 · :9003"]
+    S3["client traffic<br/>one TCP in, one TCP out"]
+  end
+
+  K1 --> D2
+  K1 --> D3
+  K2 --> M1
+  K3 --> M2
+  K3 --> M5
+  K4 --> D5
+  D1 --> M1
+  D2 --> M1
+  D3 --> M3
+  D3 --> M4
+  D4 --> M3
+  D5 --> S1
+  M1 --> S1
+  M2 --> S1
+  M3 --> S1
+  M4 --> S1
+  M5 --> S1
+  S1 --> S3
+  S1 --> S2
+
+  classDef kernel fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef data fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef mech fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef sys fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  class K1,K2,K3,K4 kernel;
+  class D1,D2,D3,D4,D5 data;
+  class M1,M2,M3,M4,M5 mech;
+  class S1,S2,S3 sys;

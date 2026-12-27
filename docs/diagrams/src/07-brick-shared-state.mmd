@@ -1,0 +1,45 @@
+%% chapter: bricks
+%% label: Brick · shared state
+%% title: Shared counters — one writer, many readers
+%% subtitle: Everything threads share lives on Backend as std::atomic fields: a status flag and two counters.
+%% notice: HealthChecker is the steady-state writer of status (UP/DOWN changes); passive failover may also store DOWN on a failed connect.
+%% notice: active_connections is +1 when a live upstream session binds to a backend and -1 when it ends — in the epoll engine also on every failover retry.
+%% notice: backend_selections is a plain ever-growing counter bumped by whichever algorithm picked the backend.
+%% notice: atomics make each load/store/fetch_add indivisible, not a multi-field snapshot — "best effort" by design.
+flowchart LR
+  subgraph WR["Writers"]
+    HC["HealthChecker::check_loop<br/>status.store(UP / DOWN)<br/>only when status changed"]
+    SEL["any select_backend()<br/>backend_selections.fetch_add(1)"]
+    ACC["Connection handler<br/>active_connections.fetch_add(1)<br/>once upstream connect succeeds"]
+    END["ConnectionTracker dtor / epoll retry<br/>active_connections.fetch_sub(1)"]
+    FO["Passive failover<br/>ProxyCore / EpollCore<br/>status.store(DOWN) on failed connect"]
+  end
+
+  subgraph ST["Backend fields — std::atomic"]
+    S1["status : atomic&lt;BackendStatus&gt;"]
+    S2["active_connections : atomic&lt;int&gt;"]
+    S3["backend_selections : atomic&lt;int&gt;"]
+  end
+
+  subgraph RD["Readers"]
+    ALG["select_backend()<br/>loads status, active_connections"]
+    SIG["stats_signal_loop (SIGUSR1)<br/>loads all three fields"]
+  end
+
+  HC -->|"store"| S1
+  FO -->|"store"| S1
+  ACC -->|"fetch_add"| S2
+  END -->|"fetch_sub"| S2
+  SEL -->|"fetch_add"| S3
+  S1 -->|"load"| ALG
+  S2 -->|"load"| ALG
+  S1 -->|"load"| SIG
+  S2 -->|"load"| SIG
+  S3 -->|"load"| SIG
+
+  classDef writer fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef state fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#431407;
+  classDef reader fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  class HC,SEL,ACC,END,FO writer;
+  class S1,S2,S3 state;
+  class ALG,SIG reader;

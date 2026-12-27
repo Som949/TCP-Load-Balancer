@@ -1,0 +1,35 @@
+%% chapter: mechanisms
+%% label: Mechanism · Relay loop
+%% title: One relay direction — recv, send all, then half-close or abort
+%% subtitle: relay_traffic(from_fd, to_fd, tracker) copies one direction with an 8 KiB stack buffer; shutdown() signals the peer while the tracker owns final cleanup.
+%% notice: Two calls run per connection, one per direction on separate detached threads; both hold the same shared_ptr&lt;ConnectionTracker&gt;.
+%% notice: On EOF (recv == 0) it exits cleanly and calls shutdown(to_fd, SHUT_WR) so the opposite direction can still finish delivering its reply.
+%% notice: A fatal recv or send error calls shutdown(SHUT_RDWR) on both fds — close() alone would not wake the other thread blocked in recv().
+%% notice: SIGPIPE is ignored process-wide, so writing to a dead peer returns EPIPE instead of killing the process.
+%% notice: send() loops over partial writes and EINTR; there is no userspace buffer — blocking recv/send bounds each thread to the 8 KiB stack buffer plus kernel socket buffers.
+flowchart TB
+  IN["relay_traffic(from_fd, to_fd, tracker) — one direction"] --> LOOP["n = recv(from_fd, buffer[8192], 0)"]
+  LOOP --> R0{"n?"}
+  R0 -->|"n == 0 — peer sent FIN"| FIN["orderly exit:<br/>shutdown(to_fd, SHUT_WR)<br/>half-close: opposite direction still flows"]
+  R0 -->|"n &lt; 0, errno == EINTR"| LOOP
+  R0 -->|"n &lt; 0, fatal error"| KILL["shutdown(from_fd, SHUT_RDWR)<br/>shutdown(to_fd, SHUT_RDWR)<br/>wakes the opposite relay thread"]
+  R0 -->|"n &gt; 0"| SEND["sent = 0<br/>send(to_fd, buffer + sent, n - sent, 0)"]
+  SEND --> SOK{"result?"}
+  SOK -->|"&gt; 0"| ADD["sent += result"]
+  ADD --> MORE{"sent &lt; n?"}
+  MORE -->|"yes — partial send"| SEND
+  MORE -->|"no — whole chunk sent"| LOOP
+  SOK -->|"&lt; 0, EINTR"| SEND
+  SOK -->|"&lt;= 0 — peer gone / error"| KILL
+  FIN --> RET["return — releases this thread's shared_ptr"]
+  KILL --> RET
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  classDef fail fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class IN,LOOP,SEND,ADD entry;
+  class R0,SOK,MORE step;
+  class FIN ok;
+  class KILL fail;
+  class RET entry;

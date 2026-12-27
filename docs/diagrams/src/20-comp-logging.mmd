@@ -1,0 +1,25 @@
+%% chapter: components
+%% label: Component · Logging
+%% title: Logging — header-only macros straight to stderr
+%% subtitle: LOG_INFO / LOG_WARN / LOG_ERROR are preprocessor macros that print a local timestamp and the message in one expression.
+%% notice: Logger::current_time() is an inline function using localtime_r (thread-safe) and strftime("%Y-%m-%d %H:%M:%S").
+%% notice: The macro expands to a single std::cerr chain, so callers can stream code-style: LOG_INFO("port " &lt;&lt; port).
+%% notice: There is no mutex: under concurrent threads log lines from different threads can interleave; acceptable at this scale.
+%% notice: std::endl flushes every line; logs go to stderr, while stats tables from SIGUSR1 also use std::cerr.
+flowchart LR
+  C["call site<br/>LOG_INFO · LOG_WARN<br/>LOG_ERROR(...)"] --> M["preprocessor macro<br/>std::cerr &lt;&lt; &quot;[&quot; &lt;&lt; current_time()<br/>&lt;&lt; &quot;] [LEVEL] &quot; &lt;&lt; msg &lt;&lt; std::endl"]
+  M --> T["Logger::current_time()<br/>system_clock → time_t<br/>→ localtime_r<br/>strftime %Y-%m-%d %H:%M:%S"]
+  T --> OUT["stderr<br/>flushed every line"]
+  M --> OUT
+  OUT --> WHO["producers: main startup<br/>health UP/DOWN changes<br/>accept/connect failures<br/>proxy listen banner"]
+  OUT --> READ["consumer<br/>terminal · test logs<br/>docker logs"]
+  NOTE["no queue · no mutex<br/>no log-level filtering<br/>all three macros always print"] -.-> M
+
+  classDef callsite fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef macro fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#431407;
+  classDef io fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef note fill:#F8FAFC,stroke:#64748B,color:#334155;
+  class C,WHO callsite;
+  class M,T macro;
+  class OUT,READ io;
+  class NOTE note;

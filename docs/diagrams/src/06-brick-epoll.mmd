@@ -1,0 +1,37 @@
+%% chapter: bricks
+%% label: Brick · epoll
+%% title: epoll — interest list in, ready events out
+%% subtitle: One epoll_wait call watches many fds; the kernel returns only the ones whose condition is currently true.
+%% notice: EPOLLIN on a listener means accept() will not block; on a socket it means recv() will not block (bytes, EOF, or error).
+%% notice: EPOLLOUT means send() will not block. Sockets are almost always writable, so it is subscribed only when useful.
+%% notice: EPOLLERR and EPOLLHUP are delivered even when not requested; level-triggered (the default) repeats an fd until its condition is cleared.
+%% notice: epoll_wait returns entries {events, data.fd} from fds you registered earlier; closing the epoll fd does not close them.
+flowchart TB
+  subgraph PROC["Process — one event-loop thread"]
+    P["event loop calls<br/>epoll_wait(epoll_fd, events, 1024, timeout)"]
+    OUT["events[0 .. nfds-1]<br/>each entry = { events bitmask, data.fd }"]
+    P -->|"returns nfds entries"| OUT
+  end
+
+  subgraph KERN["Kernel — epoll instance (epoll_fd)"]
+    INT["interest list<br/>fd + event mask"]
+    RDY["ready list<br/>fds whose condition holds now"]
+    INT --> RDY
+  end
+
+  LFD["listener fd"] -->|"ADD EPOLLIN<br/>means accept will not block"| INT
+  CFD["client fd"] -->|"ADD / MOD<br/>EPOLLIN · maybe EPOLLOUT"| INT
+  BFD["backend fd"] -->|"ADD / MOD<br/>EPOLLIN · EPOLLOUT while connecting"| INT
+  SOCK["socket state changes:<br/>bytes arrived · send buffer has room<br/>FIN arrived · error pending"] --> RDY
+  RDY -->|"wakes the loop when any fd is ready"| P
+
+  LEG["Flag cheat sheet<br/>EPOLLIN  = recv / accept will not block<br/>EPOLLOUT = send will not block<br/>EPOLLERR / EPOLLHUP = always reported"]
+
+  classDef proc fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef kern fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#431407;
+  classDef fd fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef note fill:#F8FAFC,stroke:#64748B,color:#334155;
+  class P,OUT proc;
+  class INT,RDY kern;
+  class LFD,CFD,BFD,SOCK fd;
+  class LEG note;

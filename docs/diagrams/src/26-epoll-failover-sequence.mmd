@@ -1,0 +1,51 @@
+%% chapter: epoll
+%% label: Engine · Failover sequence
+%% title: Passive failover — retrying the next backend inside one session
+%% subtitle: One client connection survives a failed upstream connect: the failed fd is removed, its count is returned, and a fresh socket is tried.
+%% notice: Every retry starts with cleanup at the top of connect_session_backend: remove_epoll + erase + close old backend fd, fetch_sub(1) on old Backend, backend_node = nullptr.
+%% notice: failover_retries lives on the Session and accumulates across retries, timeout sweeps and SO_ERROR failures — so at most backends.size() attempts happen per client connection.
+%% notice: The client is never closed during failover; bytes it sends while CONNECTING stay in c2b_buffer and are flushed when a backend finally connects.
+%% notice: An immediate connect failure (ECONNREFUSED) never registers or counts the fd; an in-flight one (EINPROGRESS) is counted (+1) and untangled by the cleanup.
+%% notice: With -F (passive_failover off), any connect failure goes straight to close_session and the client sees a closed connection.
+sequenceDiagram
+  autonumber
+  participant C as Client
+  participant L as EpollCore loop
+  participant S as Session
+  participant A as Algo / pool
+  participant B1 as Backend A
+  participant B2 as Backend B
+
+  C->>L: SYN -> accept() returns client_fd
+  L->>S: make_shared, sessions[client_fd], EPOLLIN ADD
+  L->>A: select_backend(backends, client_ip)
+  A-->>L: Backend A
+  L->>B1: socket + non-blocking connect() -> EINPROGRESS
+  L->>B1: active_connections.fetch_add(1)<br/>(Session.backend_node = Backend A)
+  L->>L: ADD backend_fd EPOLLIN|EPOLLOUT<br/>pending_connects.insert(Session)
+  C->>L: request bytes arrive while connecting
+  L->>S: recv into c2b_buffer (backend_connected false, no send)
+
+  alt async failure: EPOLLOUT event, SO_ERROR = ECONNREFUSED
+    L->>B1: getsockopt(SO_ERROR) != 0
+  else sweep: age >= 250 ms, still not connected
+    L->>L: epoll_wait timeout 50 ms, age check
+  end
+  L->>B1: status.store(DOWN), LOG_WARN
+  L->>S: cleanup: remove_epoll + erase + close backend_fd = -1
+  L->>B1: active_connections.fetch_sub(1), backend_node = null
+  L->>A: select_backend again (failover_retries = 1 < 3)
+  A-->>L: Backend B
+  L->>B2: socket + connect() -> EINPROGRESS
+  L->>B2: active_connections.fetch_add(1)<br/>(Session.backend_node = Backend B)
+  L->>L: ADD backend_fd EPOLLIN|EPOLLOUT, pending insert
+
+  B2-->>L: writable event, SO_ERROR == 0
+  L->>S: backend_connected = true, erase pending
+  L->>B2: send queued c2b_buffer bytes
+  L->>S: update_session_epoll: EPOLLOUT off unless c2b non-empty
+  Note over C,B2: RELAY — both directions pump through buffers
+
+  opt all attempts fail (retries == backends.size())
+    L->>S: close_session(session) — client fd closed too
+  end

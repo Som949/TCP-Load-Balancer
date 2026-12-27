@@ -1,0 +1,30 @@
+%% chapter: mechanisms
+%% label: Mechanism · Least connections
+%% title: Least connections — serialize the pick, keep the counts atomic
+%% subtitle: Scan every UP backend and take the one with the fewest active connections; a mutex stops two threads picking the same "light" backend.
+%% notice: A std::lock_guard&lt;std::mutex&gt; around the whole scan serializes selection — correctness first, throughput second.
+%% notice: active_connections is loaded with .load() and compared as an int snapshot; ties keep the first backend seen.
+%% notice: The lock cannot cover connection lifetimes, so counts can move while the scan runs — best-effort by design.
+%% notice: DOWN backends are skipped in the scan; no UP backend means nullptr and the caller closes the client.
+flowchart TB
+  IN["select_backend(backends, client_ip)"] --> EMPTY{"backends.empty()?"}
+  EMPTY -->|"yes"| NULL1["return nullptr"]
+  EMPTY -->|"no"| LOCK["lock_guard&lt;mutex&gt;(mtx)<br/>least = nullptr · min_conns = -1"]
+  LOCK --> LOOP["for each backend in backends"]
+  LOOP --> STEP["if status == DOWN: skip<br/>c = active_connections.load()<br/>if least == nullptr or c &lt; min_conns:<br/>  min_conns = c · least = &amp;backend"]
+  STEP --> MORE{"more backends?"}
+  MORE -->|"yes"| LOOP
+  MORE -->|"no"| FOUND{"least != nullptr?"}
+  FOUND -->|"yes"| HIT["backend_selections.fetch_add(1)<br/>return least"]
+  FOUND -->|"no — every backend DOWN"| NULL2["return nullptr"]
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef lock fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  classDef fail fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class IN,EMPTY,LOOP,MORE,FOUND entry;
+  class STEP step;
+  class LOCK lock;
+  class HIT ok;
+  class NULL1,NULL2 fail;

@@ -1,0 +1,66 @@
+%% chapter: system
+%% label: System · Architecture
+%% title: The whole process — two engines, one shared pool
+%% subtitle: A single loadbalancer process listens on :8080, routes each TCP connection into the backend pool, and keeps backend status fresh from two sources.
+%% notice: Clients speak one TCP connection to the proxy; the proxy opens a second TCP connection to whichever backend the algorithm returns.
+%% notice: The Backend pool vector, active health status and shared_ptr&lt;LbAlgorithm&gt; are the only state shared across threads; each connection's Session/buffers or relay stack stays private.
+%% notice: Two interchangeable engines sit behind the same pool and algorithm: ProxyCore (default) uses blocking accept + threads; EpollCore (-e) uses one event loop per worker, with SO_REUSEPORT for -w N.
+%% notice: HealthChecker runs as its own thread in both modes, probing every backend with a short-lived socket on the configured interval.
+%% notice: SIGUSR1 prints the stats table from a sigwait thread; SIGPIPE is ignored so a dead peer becomes EPIPE, not process death.
+flowchart TB
+  CLIENTS["client connections<br/>TCP :8080"]
+
+  subgraph PROC["loadbalancer process — one binary, shared address space"]
+    MAIN["main thread<br/>parse config · build algorithm<br/>start checker + stats · choose engine"]
+
+    subgraph THREADED["threaded engine — ProxyCore (-e off)"]
+      PC["ProxyCore<br/>accept loop · select_backend()<br/>thread per client · thread per direction<br/>ConnectionTracker + passive failover"]
+    end
+
+    subgraph EVENT["event-loop engine — EpollCore (-e on)"]
+      EC["EpollCore (1 loop, or N via -e -w N)<br/>epoll instance · Session map · buffers<br/>SO_REUSEPORT listeners · passive failover"]
+    end
+
+    subgraph SHARED["shared state + helpers"]
+      POOL["vector&lt;Backend&gt; pool<br/>atomic status · active_connections<br/>backend_selections"]
+      ALGO["shared_ptr&lt;LbAlgorithm&gt;<br/>RoundRobin / LeastConnections /<br/>ConsistentHashing"]
+      HC["HealthChecker thread<br/>nonblocking connect + poll(2 s)<br/>sequential sweep every interval"]
+      STATS["stats_signal_loop thread<br/>sigwait(SIGUSR1) → print table"]
+      LOG["Logger macros → stderr"]
+    end
+  end
+
+  subgraph BE["backend pool — separate processes"]
+    B1["dummy_backend :9001"]
+    B2["dummy_backend :9002"]
+    B3["dummy_backend :9003"]
+  end
+
+  CLIENTS -->|"accepted connections"| PC
+  CLIENTS -->|"accepted connections"| EC
+  MAIN --> PC
+  MAIN --> EC
+  MAIN --> HC
+  MAIN --> STATS
+  PC -->|"select_backend() + fetch_add / fetch_sub"| ALGO
+  ALGO -->|"reads status, counts"| POOL
+  PC -->|"backend TCP connections"| BE
+  EC -->|"select + connect + failover"| ALGO
+  EC -->|"backend TCP connections"| BE
+  HC -->|"probe handshake; store status on change"| POOL
+  STATS -->|"loads atomics"| POOL
+  HC -.-> LOG
+  PC -.-> LOG
+  EC -.-> LOG
+  USER["operator: kill -USR1 pid"] -.-> STATS
+
+  classDef sys fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef built fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef epoll fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95;
+  classDef shared fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef be fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  class CLIENTS,USER,MAIN sys;
+  class PC built;
+  class EC epoll;
+  class POOL,ALGO,HC,STATS,LOG shared;
+  class B1,B2,B3 be;

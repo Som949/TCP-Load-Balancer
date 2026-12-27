@@ -1,0 +1,37 @@
+%% chapter: mechanisms
+%% label: Mechanism · Consistent hashing
+%% title: Consistent hashing — a fixed ring of virtual nodes
+%% subtitle: Each client IP hashes onto a prebuilt ring; if the landing backend is DOWN, walk clockwise to the next UP one.
+%% notice: The ring is built once in the constructor: 100 vnodes per backend, hashed from "ip:port#i" into std::map&lt;size_t, size_t&gt;.
+%% notice: select_backend() hashes client_ip (from inet_ntoa in ProxyCore), lower_bound gives the clockwise entry, end() wraps to begin().
+%% notice: Walking skips DOWN entries until an UP backend is found or the walk returns to the start; still DOWN means nullptr.
+%% notice: read-only after construction, so lookups need no mutex; the ring is fixed at startup — pool changes are not supported.
+flowchart TB
+  subgraph BUILD["constructor — ring built once from config.backends"]
+    direction LR
+    B0["for each backend index i"] --> VN["for v = 0..99:<br/>name = ip:port#v"] --> H["hash_ring[hash(name)] = i<br/>std::map keeps keys sorted"]
+  end
+
+  IN["select_backend(backends, client_ip)"] --> E{"backends.empty()<br/>or hash_ring.empty()?"}
+  E -->|"yes"| NULL1["return nullptr"]
+  E -->|"no"| LB["h = std::hash(client_ip)<br/>it = hash_ring.lower_bound(h)<br/>if it == end(): it = begin()<br/>backend_index = it-&gt;second"]
+  LB --> UP{"backends[backend_index].status<br/>== UP?"}
+  UP -->|"yes"| HIT["backend_selections.fetch_add(1)<br/>return &amp;backends[backend_index]"]
+  UP -->|"no — DOWN"| WALK["walk clockwise from it to the next ring entry (wrap at end)<br/>stop when an UP backend is found or you return to it"]
+  WALK --> WUP{"UP entry found?"}
+  WUP -->|"yes"| SET["backend_index = that entry"]
+  SET --> UP
+  WUP -->|"no — every backend DOWN"| NULL2["return nullptr"]
+
+  BUILD ~~~ IN
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef build fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  classDef fail fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class IN,E,UP,WUP entry;
+  class B0,VN,H build;
+  class LB,WALK,SET step;
+  class HIT ok;
+  class NULL1,NULL2 fail;

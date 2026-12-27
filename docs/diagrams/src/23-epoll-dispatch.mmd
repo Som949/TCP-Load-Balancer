@@ -1,0 +1,42 @@
+%% chapter: epoll
+%% label: Engine · Dispatch
+%% title: Inside one event batch — dispatch order per fd
+%% subtitle: For each ready entry the loop asks the same questions in order: listener, known fd, pending connect, EPOLLERR, then socket role.
+%% notice: Listener event → handle_new_connection() loops accept() until EAGAIN, because one readiness can stand for several queued clients.
+%% notice: Unknown fd is normal: events[] is a snapshot, and an earlier event in the same batch may have closed that session and erased both fds.
+%% notice: A connecting backend fd is checked via getsockopt(SO_ERROR), not via revents bits; success then falls through to the EPOLLERR / I/O checks.
+%% notice: Failure of a pending connect skips the rest of this entry (continue): mark backend DOWN, retry via connect_session_backend() which registers a new fd, or close the session.
+%% notice: EPOLLERR on a known fd closes the session even if EPOLLIN is also set; the I/O handler is not called.
+%% notice: After a read handler, if the session is still open and EPOLLOUT was reported, the matching write handler runs in this same entry — read can enqueue, write can flush immediately.
+flowchart TB
+  IN["for each entry events[i] in the batch:<br/>fd = events[i].data.fd · revents = events[i].events"] --> A["1 · fd == server_fd ?"]
+  A -->|"yes"| H1["handle_new_connection()<br/>accept() until EAGAIN · register client<br/>connect_session_backend()"]
+  A -->|"no"| B["2 · fd in sessions map ?"]
+  B -->|"no — stale event"| SKIP["skip this entry"]
+  B -->|"yes → session = sessions[fd]"| C["3 · fd == backend_fd<br/>&amp;&amp; !backend_connected ?"]
+  C -->|"no"| D["4 · revents &amp; EPOLLERR ?"]
+  C -->|"yes — deferred connect result"| G["getsockopt(SO_ERROR)<br/>success → backend_connected = true · erase pending<br/>send c2b_buffer · deferred SHUT_WR if drained<br/>fatal send → close_session · continue<br/>update_session_epoll → falls through to step 4<br/>failure → erase pending · mark backend DOWN<br/>passive_failover ? retry new fd : close_session<br/>then continue"]
+  G -->|"success"| D
+  G -->|"failure — continue"| SKIP
+  D -->|"yes"| ERR["close_session(session)"]
+  D -->|"no"| E["5 · which socket ?"]
+  E -->|"client_fd"| CR["EPOLLIN → handle_client_read(session)<br/>if !fully_closed &amp;&amp; EPOLLOUT → handle_client_write(session)"]
+  E -->|"backend_fd"| BR["EPOLLIN → handle_backend_read(session)<br/>if !fully_closed &amp;&amp; EPOLLOUT → handle_backend_write(session)"]
+  H1 --> DONE["next entry i++"]
+  SKIP --> DONE
+  ERR --> DONE
+  CR --> DONE
+  BR --> DONE
+  DONE --> SWEEP["after the last entry:<br/>timeout sweep → back to epoll_wait"]
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef cond fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef handler fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef danger fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  classDef skip fill:#F1F5F9,stroke:#94A3B8,color:#475569;
+  class IN,DONE,SWEEP entry;
+  class A,B,C,D,E cond;
+  class H1,G,CR,BR handler;
+  class ERR danger;
+  class SKIP skip;
+

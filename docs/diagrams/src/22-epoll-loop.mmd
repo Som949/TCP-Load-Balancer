@@ -1,0 +1,38 @@
+%% chapter: epoll
+%% label: Engine · Loop
+%% title: EpollCore::start() — setup and loop skeleton
+%% subtitle: A worker owns one listener, one epoll instance, and one sessions map; the loop waits, dispatches a batch, then sweeps connecting sessions.
+%% notice: The listener is non-blocking and registered EPOLLIN; SO_REUSEPORT lets several workers bind the same port in -e -w N mode.
+%% notice: epoll_wait sleeps forever (-1) when no upstream connect is pending, and ticks every 50 ms otherwise so the 250 ms connect deadline is enforced by the loop.
+%% notice: An epoll_wait error with errno != EINTR breaks the loop; EINTR skips the batch (zero iterations) and still runs the timeout sweep.
+%% notice: The destructor closes only server_fd and epoll_fd; closing epoll does not close registered sockets, and start() never returns in normal operation.
+%% notice: The per-event dispatch order is drawn in the next figure.
+flowchart TB
+  subgraph SETUP["start() setup — runs once per worker"]
+    direction LR
+    S1["socket(AF_INET, SOCK_STREAM, 0)<br/>SO_REUSEADDR · SO_REUSEPORT"] --> S2["set_non_blocking(server_fd)<br/>bind(:port) · listen(SOMAXCONN)"] --> S3["epoll_create1(0)<br/>epoll_ctl ADD server_fd, EPOLLIN"]
+  end
+
+  LOOP["timeout_ms = pending_connects.empty() ? -1 : 50"] --> WAIT["nfds = epoll_wait(epoll_fd, events[1024], timeout_ms)"]
+  WAIT --> NEG{"nfds &lt; 0?"}
+  NEG -->|"errno != EINTR — error"| BREAK["break — leave the loop"]
+  NEG -->|"yes, EINTR"| EV0["for loop runs zero times"]
+  NEG -->|"no — nfds &gt;= 0"| EV["for i = 0 .. nfds-1:<br/>dispatch events[i] — next figure<br/>(nfds == 0 → zero iterations)"]
+  EV0 --> SWEEP
+  EV --> SWEEP
+  SWEEP["after the batch:<br/>collect pending_connects older than 250 ms into timed_out"]
+  SWEEP --> RESOLVE["for each timed-out session:<br/>passive_failover on → mark its backend DOWN,<br/>connect_session_backend() retry or close_session()<br/>passive_failover off → close_session()"]
+  RESOLVE --> LOOP
+
+  SETUP ~~~ LOOP
+
+  classDef setup fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef loop fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef cond fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef danger fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class S1,S2,S3 setup;
+  class LOOP,WAIT,EV,EV0 loop;
+  class NEG cond;
+  class SWEEP,RESOLVE step;
+  class BREAK danger;

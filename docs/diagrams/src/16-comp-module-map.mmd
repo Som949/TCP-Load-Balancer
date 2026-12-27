@@ -1,0 +1,58 @@
+%% chapter: components
+%% label: Component · Modules
+%% title: Who includes whom — the module map
+%% subtitle: Headers point down toward two shared leaves: logger and the Backend control block. Only main.cpp names every concrete type.
+%% notice: ProxyCore and EpollCore see LbAlgorithm (abstract), never RoundRobin, LeastConnections or ConsistentHashing — the factory lives in main.cpp.
+%% notice: HealthChecker, ProxyCore and EpollCore share the same vector&lt;Backend&gt;&amp; by reference and the same shared_ptr&lt;LbAlgorithm&gt;; no copies, one shared pool.
+%% notice: CMake builds one loadbalancer binary from main + proxy_core + epoll_core + algorithms + config + health_checker, plus two standalone helpers.
+%% notice: main.cpp selects the engine with -e: ProxyCore for blocking threads, EpollCore for one or N event-loop workers.
+flowchart TB
+  MAIN["src/main.cpp<br/>parse CLI · build algorithm · block SIGUSR1<br/>start checker + stats · choose engine"]
+
+  subgraph COMP["loadbalancer target"]
+    PC["src/proxy_core/<br/>ProxyCore — blocking accept + threads"]
+    EPD["src/epoll_core/<br/>EpollCore — epoll loop · sessions<br/>buffers · passive failover"]
+    HC["src/health_checker/<br/>HealthChecker — poll probe thread"]
+    CFG["src/config/<br/>Config + ConfigParser — getopt"]
+    ALGS["src/lb_algorithms/<br/>LbAlgorithm interface<br/>RoundRobin · LeastConnections<br/>ConsistentHashing"]
+  end
+
+  subgraph LEAF["shared headers"]
+    BE["src/common/backend.h<br/>Backend struct + BackendStatus"]
+    LOG["src/common/logger.h<br/>LOG_INFO · LOG_WARN · LOG_ERROR"]
+  end
+
+  subgraph TOOLS["helper executables"]
+    DUM["backends/dummy_backend.cpp<br/>target dummy_backend — epoll responder"]
+    ECH["tools/epoll_echo.cpp<br/>target epoll_echo"]
+  end
+
+  MAIN --> PC
+  MAIN --> HC
+  MAIN --> CFG
+  MAIN --> ALGS
+  MAIN -->|"-e chooses"| EPD
+  CFG --> BE
+  CFG --> LOG
+  HC --> BE
+  HC --> LOG
+  PC --> BE
+  PC -->|"LbAlgorithm*"| ALGS
+  PC --> LOG
+  EPD --> BE
+  EPD -->|"LbAlgorithm*"| ALGS
+  EPD --> LOG
+  ALGS --> BE
+  BE --> OS["kernel syscalls<br/>socket · connect · getaddrinfo"]
+  DUM --> OS2["kernel syscalls<br/>epoll_wait · accept · recv · send"]
+  ECH --> OS2
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef built fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef leaf fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#431407;
+  classDef helper fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  class MAIN entry;
+  class PC,EPD,HC,CFG,ALGS built;
+  class BE,LOG leaf;
+  class DUM,ECH helper;
+  class OS,OS2 helper;

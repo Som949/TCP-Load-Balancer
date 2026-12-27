@@ -1,0 +1,28 @@
+%% chapter: bricks
+%% label: Brick · Buffer
+%% title: The fixed 16 KiB buffer
+%% subtitle: head and tail turn a fixed array into a queue without reallocating on every partial send.
+%% notice: length() = tail - head; space() = sizeof(data) - tail — it counts room at the tail only.
+%% notice: consume(n) just advances head; already-sent bytes become an ignored front hole. compact() memmoves the unsent remainder back to offset 0.
+%% notice: Allocated lazily with make_unique on the first bytes, freed with reset() as soon as the buffer empties.
+flowchart TB
+  S["Buffer — fixed 16 KiB queue<br/>char data[16384] · head = 0 · tail = 0<br/>length() = tail - head = 0<br/>space() = sizeof(data) - tail = 16384"]
+  A["recv() returns n bytes<br/>handler writes them at data + tail<br/>tail += n · fills toward the end of the array"]
+  FULL["16384 bytes buffered<br/>head = 0 · tail = 16384<br/>length() = 16384 · space() = 0"]
+  CON["send() accepts 4000 bytes<br/>consume(4000) advances head: head = 4000<br/>tail = 16384 · length() = 12384<br/>space() is STILL 0 — the front hole is invisible"]
+  CMP["space() == 0 and head &gt; 0 → compact()<br/>memmove(data, data + head, tail - head)<br/>unsent bytes slide to offset 0<br/>head = 0 · tail = 12384 · space() = 4000"]
+  EMP["drain: head reaches tail<br/>consume() resets head = 0 · tail = 0<br/>handler calls buffer.reset() — destroys it, frees 16 KiB"]
+  S --> A --> FULL -->|"partial send"| CON
+  CON -->|"needs room"| CMP
+  CMP -->|"drained"| EMP
+  CON -->|"drained"| EMP
+
+  classDef start fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef hot fill:#FFF7ED,stroke:#C2410C,stroke-width:1.5px,color:#431407;
+  classDef key fill:#FEF3C7,stroke:#B45309,stroke-width:2px,color:#431407;
+  classDef done fill:#ECFDF5,stroke:#059669,color:#065F46;
+  class S start;
+  class A,FULL,CON hot;
+  class CMP key;
+  class EMP done;
+

@@ -1,0 +1,44 @@
+%% chapter: epoll
+%% label: Engine · State machine
+%% title: Canonical Session state machine
+%% subtitle: One accepted connection moves through five states; failover loops back to CONNECTING, and half-close is asymmetric per direction.
+%% notice: ACCEPTED exists between accept() (client fd in sessions, EPOLLIN registered) and the first connect_session_backend() call.
+%% notice: CONNECTING means connect() returned EINPROGRESS; the backend fd is watched EPOLLIN|EPOLLOUT and listed in pending_connects until SO_ERROR is read or 250 ms pass.
+%% notice: FAILOVER is a decision point, not a persistent state: mark the failed backend DOWN, clean up its fd and active_connections, then retry only while failover_retries &lt; backends.size().
+%% notice: HALF-CLOSED tracks the two read directions independently: EOF sets client_read_closed or backend_read_closed, and the SHUT_WR on the other fd waits until that direction's buffer drains.
+%% notice: CLOSED is latched by fully_closed: erase pending_connects, fetch_sub the backend once, and close client then backend through close_session().
+stateDiagram-v2
+  direction TB
+  [*] --> ACCEPTED: accept + non-blocking + sessions[client_fd]
+
+  ACCEPTED --> CONNECTING: connect() = EINPROGRESS / pending_connects
+  ACCEPTED --> RELAY: connect() == 0 / backend_connected = true
+  ACCEPTED --> FAILOVER: immediate connect error (ECONNREFUSED) / epoll ADD error (failover on)
+  ACCEPTED --> CLOSED: setup error with failover off / no backend chosen
+
+  CONNECTING --> RELAY: SO_ERROR == 0 / flush c2b, erase pending
+  CONNECTING --> FAILOVER: SO_ERROR != 0 / 250 ms timeout sweep
+  CONNECTING --> CLOSED: failure + failover disabled / no retry
+
+  FAILOVER --> CONNECTING: next backend / connect in flight
+  FAILOVER --> RELAY: next backend connects immediately
+  FAILOVER --> CLOSED: budget exhausted / select_backend null
+
+  RELAY --> HALF_CLOSED: client EOF or backend EOF / fatal read error
+  HALF_CLOSED --> HALF_CLOSED: second read side closes / still draining buffers
+  RELAY --> CLOSED: fatal write error / EPOLLERR / epoll_ctl MOD failure
+  HALF_CLOSED --> CLOSED: both reads closed + both buffers empty
+
+  CLOSED --> [*]
+
+  note right of CONNECTING
+    connect_start_time set;
+    client may still send into c2b_buffer
+    up to 16 KiB while waiting
+  end note
+
+  note right of HALF_CLOSED
+    client_read_closed => shutdown(backend, SHUT_WR)
+    backend_read_closed => shutdown(client, SHUT_WR)
+    each fires only once its buffer is empty
+  end note

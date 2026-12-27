@@ -1,0 +1,2070 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>TCP Load Balancer — Diagram Atlas</title>
+<script>
+(function(){
+  var t = null;
+  try { t = localStorage.getItem('atlas-theme'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') {
+    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --paper:#F6F4EF; --card:#FFFFFF; --ink:#17202A; --muted:#5B6776; --faint:#8A94A3;
+  --line:#E6E1D7; --line-soft:#F0ECE3;
+  --body-warm:#FBF1E1; --body-cool:#EEF2FA;
+  --sidebar-bg:rgba(250,248,243,.82); --scrollbar:#D8D2C6;
+  --brand-bg:#17202A; --brand-fg:#FDF9F0; --brand-ring:rgba(255,255,255,.12);
+  --nav-ink:#3D4754; --rule:#A9A293;
+  --title-ink:#141B22; --title-em:#8C4A2F; --lede-ink:#46525F;
+  --chip-bg:rgba(255,255,255,.66); --chip-ink:#44505D; --chip-strong:#17202A; --chip-code:#5B6776;
+  --heading-ink:#151D25; --chapter-intro:#56626F;
+  --fig-id:#A2A9B3; --card-sub:#607080;
+  --canvas-bg:#FCFBF9; --canvas-dot:rgba(23,32,42,.055); --img-edge:rgba(255,255,255,.6);
+  --notes-ink:#46525F; --code-bg:#F4F1EA; --code-border:#E8E3D9; --code-ink:#3A4652;
+  --footer-code:#4B5663; --footer-strong:#2A3541;
+  --card-shadow:0 1px 2px rgba(23,32,42,.03), 0 22px 46px -30px rgba(23,32,42,.22);
+  --lightbox-overlay:rgba(15,20,27,.86); --lightbox-img-bg:#FFFFFF;
+  --atlas-out:#C2410C; --atlas-in:#1D4ED8; --atlas-edge-boost:3px;
+  --pin-bg:#17202A; --pin-fg:#FDF9F0;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",ui-serif,Georgia,serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#0C1016; --card:#141A22; --ink:#E7EDF4; --muted:#98A6B8; --faint:#687789;
+  --line:#232E3C; --line-soft:#1B2430;
+  --body-warm:#191410; --body-cool:#0E1926;
+  --sidebar-bg:rgba(12,16,22,.88); --scrollbar:#2B3646;
+  --brand-bg:#E7EDF4; --brand-fg:#0E141B; --brand-ring:rgba(0,0,0,.12);
+  --nav-ink:#A9B6C6; --rule:#3A4757;
+  --title-ink:#F1F5FA; --title-em:#E8A87C; --lede-ink:#A7B4C4;
+  --chip-bg:rgba(255,255,255,.045); --chip-ink:#A9B6C6; --chip-strong:#F1F5F9; --chip-code:#8FA0B3;
+  --heading-ink:#EFF3F8; --chapter-intro:#9FACBC;
+  --fig-id:#5E6D80; --card-sub:#97A5B6;
+  --canvas-bg:#0F141B; --canvas-dot:rgba(230,237,245,.055); --img-edge:rgba(255,255,255,.04);
+  --notes-ink:#B3BFCE; --code-bg:#1C2632; --code-border:#2B3949; --code-ink:#C8D4E2;
+  --footer-code:#93A2B4; --footer-strong:#E7EDF4;
+  --card-shadow:0 1px 2px rgba(0,0,0,.35), 0 24px 50px -30px rgba(0,0,0,.75);
+  --lightbox-overlay:rgba(3,6,10,.9); --lightbox-img-bg:#0F141B;
+  --atlas-out:#FB923C; --atlas-in:#60A5FA;
+  --pin-bg:#E7EDF4; --pin-fg:#0E141B;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; color:var(--ink); font:16px/1.62 var(--sans);
+  background:
+    radial-gradient(1100px 560px at 6% -8%, var(--body-warm) 0%, transparent 62%),
+    radial-gradient(1000px 520px at 102% 0%, var(--body-cool) 0%, transparent 58%),
+    var(--paper);
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+.layout{display:grid; grid-template-columns:296px minmax(0,1fr); max-width:1620px; margin:0 auto; min-height:100vh}
+
+/* ---------- sidebar ---------- */
+.sidebar{
+  position:sticky; top:0; height:100vh; overflow-y:auto; padding:30px 24px 28px;
+  border-right:1px solid var(--line);
+  background:var(--sidebar-bg); backdrop-filter:blur(10px);
+  scrollbar-width:thin; scrollbar-color:var(--scrollbar) transparent;
+}
+.brand-row{display:flex; align-items:center; gap:10px; padding-bottom:18px; border-bottom:1px solid var(--line)}
+.brand{display:flex; gap:12px; align-items:center; flex:1; min-width:0}
+.brand-mark{
+  display:grid; place-items:center; width:36px; height:36px; border-radius:11px; flex:none;
+  background:var(--brand-bg); color:var(--brand-fg); font-size:18px; font-weight:600; letter-spacing:-1px;
+  box-shadow:inset 0 0 0 1px var(--brand-ring);
+}
+.brand-text{display:flex; flex-direction:column; line-height:1.22}
+.brand-text strong{font-size:14px; letter-spacing:.01em}
+.brand-text span{font-size:12px; color:var(--faint); letter-spacing:.06em; text-transform:uppercase}
+.theme-toggle{
+  flex:none; display:grid; place-items:center; width:34px; height:34px; padding:0;
+  border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--muted);
+  font:inherit; cursor:pointer; transition:color .15s ease, border-color .15s ease, background .15s ease;
+}
+.theme-toggle:hover{color:var(--ink); border-color:var(--faint); background:var(--line-soft)}
+.theme-toggle:focus-visible{outline:2px solid var(--faint); outline-offset:2px}
+.theme-toggle svg{width:16px; height:16px; display:block}
+.theme-toggle .icon-sun{display:none}
+html[data-theme="dark"] .theme-toggle .icon-sun{display:block}
+html[data-theme="dark"] .theme-toggle .icon-moon{display:none}
+.print-btn{
+  display:flex; align-items:center; justify-content:center; gap:8px; width:100%; margin-top:14px; padding:8px 12px;
+  border:1px solid var(--line); border-radius:10px; background:var(--brand-bg); color:var(--brand-fg);
+  font:inherit; font-size:12px; font-weight:600; cursor:pointer;
+  transition:opacity .15s ease, transform .15s ease;
+}
+.print-btn:hover{opacity:.88}
+.print-btn:focus-visible{outline:2px solid var(--faint); outline-offset:2px}
+.print-btn:disabled{opacity:.58; cursor:wait}
+.print-btn svg{width:15px; height:15px; flex:none; display:block}
+.side-note{font-size:12.5px; line-height:1.5; color:var(--muted); margin:16px 2px 20px}
+.toc{display:flex; flex-direction:column; gap:18px}
+.nav-group{--accent:#475569; --accent-soft:#F1F5F9}
+.nav-group[data-accent="amber"]{--accent:#B45309; --accent-soft:#FEF3C7}
+.nav-group[data-accent="teal"]{--accent:#0F766E; --accent-soft:#CCFBF1}
+.nav-group[data-accent="blue"]{--accent:#1D4ED8; --accent-soft:#DBEAFE}
+.nav-group[data-accent="violet"]{--accent:#6D28D9; --accent-soft:#EDE9FE}
+.nav-group[data-accent="rose"]{--accent:#BE123C; --accent-soft:#FFE4E6}
+.nav-group[data-accent="green"]{--accent:#047857; --accent-soft:#D1FAE5}
+.nav-chapter{
+  display:flex; align-items:center; gap:9px; font-size:12px; font-weight:700;
+  letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin-bottom:6px;
+}
+.nav-chapter span{
+  display:inline-grid; place-items:center; width:22px; height:22px; border-radius:6px;
+  background:var(--accent-soft); font-size:10.5px; letter-spacing:0;
+}
+.nav-fig{
+  display:flex; gap:8px; align-items:baseline; padding:4px 8px; margin-left:2px;
+  border-left:2px solid transparent; border-radius:0 7px 7px 0;
+  font-size:12.5px; line-height:1.4; color:var(--nav-ink); transition:all .15s ease;
+}
+.nav-fig span{font-family:var(--mono); font-size:10px; color:var(--faint); min-width:18px}
+.nav-fig:hover{background:var(--accent-soft); color:var(--accent); border-left-color:var(--accent)}
+.nav-fig.active{background:var(--accent-soft); color:var(--accent); border-left-color:var(--accent); font-weight:600}
+.side-foot{
+  margin-top:24px; padding-top:14px; border-top:1px solid var(--line);
+  display:flex; justify-content:space-between; font-size:11px; color:var(--faint);
+  text-transform:uppercase; letter-spacing:.08em;
+}
+
+/* ---------- main ---------- */
+main{min-width:0; padding:54px clamp(24px,4.6vw,64px) 110px; max-width:1240px}
+.hero{max-width:920px; padding-bottom:36px}
+.eyebrow{
+  font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted);
+  font-weight:600; display:flex; gap:8px; align-items:center; margin-bottom:18px;
+}
+.eyebrow::before{content:""; width:28px; height:1px; background:var(--rule)}
+h1{
+  font-family:var(--serif); font-weight:500; font-size:clamp(44px,6vw,72px);
+  line-height:1.02; letter-spacing:-.035em; margin:0 0 22px; color:var(--title-ink);
+}
+h1 em{font-style:italic; color:var(--title-em); font-weight:400}
+.lede{font-size:18px; line-height:1.6; color:var(--lede-ink); max-width:72ch; margin:0 0 26px}
+.hero-meta{display:flex; flex-wrap:wrap; gap:9px; margin-bottom:22px}
+.chip{
+  font-size:12px; padding:7px 12px; border-radius:999px; border:1px solid var(--line);
+  background:var(--chip-bg); color:var(--chip-ink); letter-spacing:.01em;
+}
+.chip strong{color:var(--chip-strong); font-weight:650}
+.chip code{font-family:var(--mono); font-size:11px; color:var(--chip-code)}
+.legend{
+  display:flex; flex-wrap:wrap; gap:10px 22px; align-items:center;
+  font-size:12.5px; color:var(--muted); padding-top:18px; border-top:1px solid var(--line);
+}
+.legend-item{display:flex; align-items:center; gap:8px}
+.legend-swatch{width:14px; height:4px; border-radius:999px; display:inline-block}
+.legend-out{background:var(--atlas-out)}
+.legend-in{background:var(--atlas-in)}
+.legend-hint{margin-left:auto; color:var(--faint); font-size:12px}
+
+/* ---------- chapters ---------- */
+.chapter{--accent:#B45309; --accent-soft:#FEF3C7; --accent-line:#F3D9AE; margin-top:74px; scroll-margin-top:20px}
+.chapter[data-accent="amber"]{--accent:#B45309; --accent-soft:#FEF3C7; --accent-line:#F3D9AE}
+.chapter[data-accent="teal"]{--accent:#0F766E; --accent-soft:#CCFBF1; --accent-line:#A7E3D8}
+.chapter[data-accent="blue"]{--accent:#1D4ED8; --accent-soft:#DBEAFE; --accent-line:#BFD4F8}
+.chapter[data-accent="violet"]{--accent:#6D28D9; --accent-soft:#EDE9FE; --accent-line:#D5C9F7}
+.chapter[data-accent="rose"]{--accent:#BE123C; --accent-soft:#FFE4E6; --accent-line:#F6C4CB}
+.chapter[data-accent="green"]{--accent:#047857; --accent-soft:#D1FAE5; --accent-line:#A7F3D0}
+html[data-theme="dark"] .nav-group,
+html[data-theme="dark"] .chapter{--accent:#9AA8BA; --accent-soft:rgba(148,163,184,.14); --accent-line:rgba(148,163,184,.32)}
+html[data-theme="dark"] .nav-group[data-accent="amber"],
+html[data-theme="dark"] .chapter[data-accent="amber"]{--accent:#FBBF24; --accent-soft:rgba(251,191,36,.13); --accent-line:rgba(251,191,36,.32)}
+html[data-theme="dark"] .nav-group[data-accent="teal"],
+html[data-theme="dark"] .chapter[data-accent="teal"]{--accent:#2DD4BF; --accent-soft:rgba(45,212,191,.13); --accent-line:rgba(45,212,191,.3)}
+html[data-theme="dark"] .nav-group[data-accent="blue"],
+html[data-theme="dark"] .chapter[data-accent="blue"]{--accent:#60A5FA; --accent-soft:rgba(96,165,250,.14); --accent-line:rgba(96,165,250,.32)}
+html[data-theme="dark"] .nav-group[data-accent="violet"],
+html[data-theme="dark"] .chapter[data-accent="violet"]{--accent:#A78BFA; --accent-soft:rgba(167,139,250,.15); --accent-line:rgba(167,139,250,.34)}
+html[data-theme="dark"] .nav-group[data-accent="rose"],
+html[data-theme="dark"] .chapter[data-accent="rose"]{--accent:#FB7185; --accent-soft:rgba(251,113,133,.14); --accent-line:rgba(251,113,133,.32)}
+html[data-theme="dark"] .nav-group[data-accent="green"],
+html[data-theme="dark"] .chapter[data-accent="green"]{--accent:#34D399; --accent-soft:rgba(52,211,153,.14); --accent-line:rgba(52,211,153,.32)}
+.chapter-head{max-width:820px; margin-bottom:30px}
+.chapter-kicker{
+  font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.14em;
+  color:var(--accent); margin-bottom:10px;
+}
+.chapter h2{
+  font-family:var(--serif); font-weight:500; font-size:clamp(30px,3.4vw,42px);
+  line-height:1.08; letter-spacing:-.025em; margin:0 0 12px; color:var(--heading-ink);
+}
+.chapter-intro{font-size:16px; line-height:1.65; color:var(--chapter-intro); margin:0}
+
+/* ---------- cards ---------- */
+.card{
+  margin:0 0 34px; padding:0; background:var(--card); border:1px solid var(--line);
+  border-radius:20px; overflow:hidden;
+  box-shadow:var(--card-shadow);
+  scroll-margin-top:22px;
+}
+.card-head{padding:26px 30px 18px}
+.card-meta{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px}
+.fig-kind{
+  font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.1em;
+  color:var(--accent); background:var(--accent-soft); border:1px solid var(--accent-line);
+  padding:4px 10px; border-radius:999px;
+}
+.fig-id{font-family:var(--mono); font-size:10.5px; color:var(--fig-id)}
+.card h3{
+  font-family:var(--serif); font-weight:500; font-size:clamp(22px,2.3vw,29px);
+  line-height:1.18; letter-spacing:-.015em; margin:0 0 7px; color:var(--heading-ink);
+}
+.card-sub{font-size:14.5px; line-height:1.55; color:var(--card-sub); margin:0; max-width:84ch}
+.figure-stage{position:relative}
+.canvas{
+  position:relative; padding:34px 30px; border-top:1px solid var(--line-soft);
+  border-bottom:1px solid var(--line-soft);
+  background:
+    radial-gradient(circle at 1px 1px, var(--canvas-dot) 1px, transparent 0) 0 0 / 18px 18px,
+    var(--canvas-bg);
+  overflow-x:auto;
+}
+.canvas.atlas-host{min-height:220px}
+.atlas-host[data-script]{cursor:zoom-in}
+.atlas-host > svg{display:block; max-width:100%; height:auto; margin:0 auto}
+.atlas-host.atlas-hovering > svg{cursor:default}
+.load-error{padding:28px 20px; text-align:center; color:var(--muted); font-size:13px}
+.load-error code{font-family:var(--mono); font-size:12px; background:var(--code-bg); border:1px solid var(--code-border); padding:1px 4px; border-radius:4px; color:var(--code-ink)}
+.fig-skeleton{display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center; min-height:160px; padding:10px 0}
+.fig-skeleton span{display:block; height:14px; border-radius:999px; background:linear-gradient(90deg,var(--line-soft),var(--line),var(--line-soft)); background-size:200% 100%; animation:atlas-shimmer 1.4s ease-in-out infinite}
+.fig-skeleton span:nth-child(1){width:46%}
+.fig-skeleton span:nth-child(2){width:66%; height:34px}
+.fig-skeleton span:nth-child(3){width:38%}
+@keyframes atlas-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.zoom-btn{
+  position:absolute; top:14px; right:14px; z-index:3; width:36px; height:36px; padding:0;
+  display:grid; place-items:center; border:1px solid var(--line); border-radius:10px;
+  background:var(--card); color:var(--muted); cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,.08);
+  transition:color .15s ease, border-color .15s ease, background .15s ease;
+}
+.zoom-btn:hover{color:var(--ink); border-color:var(--faint); background:var(--line-soft)}
+.zoom-btn:focus-visible{outline:2px solid var(--faint); outline-offset:2px}
+.zoom-btn svg{width:16px; height:16px; display:block}
+.canvas.atlas-host:not(.mounted) ~ .zoom-btn{display:none}
+.pin-badge{
+  position:absolute; left:14px; top:14px; z-index:4; padding:5px 9px; border-radius:999px;
+  background:var(--pin-bg); color:var(--pin-fg); font-size:10.5px; font-weight:650;
+  letter-spacing:.02em; box-shadow:0 4px 12px rgba(0,0,0,.18); pointer-events:none;
+}
+.pin-badge[hidden]{display:none}
+
+/* ---------- atlas interactions ---------- */
+.atlas-host svg .atlas-edge{transition:opacity .14s ease, stroke .14s ease, fill .14s ease, stroke-width .14s ease}
+.atlas-host svg [data-atlas-node]{transition:opacity .14s ease}
+.atlas-host.atlas-hovering svg .atlas-edge{opacity:.16 !important}
+.atlas-host.atlas-hovering svg .atlas-edge.atlas-out,
+.atlas-host.atlas-hovering svg .atlas-edge.atlas-in{opacity:1 !important}
+.atlas-host.atlas-hovering svg [data-atlas-node]:not([data-atlas-cluster]){opacity:.34 !important}
+.atlas-host.atlas-hovering svg [data-atlas-node].atlas-active,
+.atlas-host.atlas-hovering svg [data-atlas-node].atlas-connected{opacity:1 !important}
+
+.atlas-host svg .atlas-edge.atlas-out path,
+.atlas-host svg .atlas-edge.atlas-out line,
+.atlas-host svg .atlas-edge.atlas-out polyline,
+.atlas-host svg path.atlas-edge.atlas-out,
+.atlas-host svg line.atlas-edge.atlas-out,
+.atlas-host svg polyline.atlas-edge.atlas-out{stroke:var(--atlas-out) !important; stroke-width:var(--atlas-edge-boost) !important}
+.atlas-host svg .atlas-edge.atlas-in path,
+.atlas-host svg .atlas-edge.atlas-in line,
+.atlas-host svg .atlas-edge.atlas-in polyline,
+.atlas-host svg path.atlas-edge.atlas-in,
+.atlas-host svg line.atlas-edge.atlas-in,
+.atlas-host svg polyline.atlas-edge.atlas-in{stroke:var(--atlas-in) !important; stroke-width:var(--atlas-edge-boost) !important}
+
+.atlas-host svg .atlas-edge.atlas-out text,
+.atlas-host svg .atlas-edge.atlas-out tspan,
+.atlas-host svg text.atlas-edge.atlas-out,
+.atlas-host svg text.atlas-edge.atlas-out tspan{fill:var(--atlas-out) !important}
+.atlas-host svg .atlas-edge.atlas-in text,
+.atlas-host svg .atlas-edge.atlas-in tspan,
+.atlas-host svg text.atlas-edge.atlas-in,
+.atlas-host svg text.atlas-edge.atlas-in tspan{fill:var(--atlas-in) !important}
+
+@supports (fill: context-stroke){
+  .atlas-host svg marker *{fill:context-stroke !important; stroke:context-stroke !important}
+  .atlas-host svg marker [fill="none"]{fill:none !important}
+}
+
+.card-notes{
+  display:grid; grid-template-columns:136px minmax(0,1fr); gap:18px;
+  padding:20px 30px 24px;
+}
+.notes-label{
+  font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.12em;
+  color:var(--accent); padding-top:3px;
+}
+.card-notes ul{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:7px}
+.card-notes li{
+  position:relative; padding-left:16px; font-size:13.5px; line-height:1.55; color:var(--notes-ink);
+}
+.card-notes li::before{
+  content:""; position:absolute; left:1px; top:8px; width:6px; height:6px;
+  border-radius:2px; background:var(--accent); opacity:.72;
+}
+.card-notes code{
+  font-family:var(--mono); font-size:12px; background:var(--code-bg); border:1px solid var(--code-border);
+  padding:1px 4px; border-radius:4px; color:var(--code-ink);
+}
+
+/* ---------- benchmark placeholders ---------- */
+.bench-grid{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; margin-bottom:22px}
+.bench-card{
+  padding:22px 22px 20px; background:var(--card); border:1px solid var(--line); border-radius:18px;
+  box-shadow:var(--card-shadow);
+}
+.bench-label{
+  font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.11em;
+  color:var(--accent); margin-bottom:10px;
+}
+.bench-value{
+  font-family:var(--serif); font-size:38px; line-height:1; color:var(--heading-ink);
+  display:flex; align-items:baseline; gap:8px; margin-bottom:12px;
+}
+.bench-value span{
+  font-family:var(--sans); font-size:11px; text-transform:uppercase; letter-spacing:.08em;
+  color:var(--faint); font-weight:650;
+}
+.bench-card p{font-size:13px; line-height:1.55; color:var(--muted); margin:0}
+.bench-chart{
+  padding:24px 26px 26px; background:var(--card); border:1px dashed var(--accent-line);
+  border-radius:18px; box-shadow:var(--card-shadow);
+}
+.bench-chart-head .fig-kind{display:inline-block; margin-bottom:10px}
+.bench-chart-head h3{
+  font-family:var(--serif); font-weight:500; font-size:24px; line-height:1.18;
+  letter-spacing:-.015em; margin:0 0 8px; color:var(--heading-ink);
+}
+.bench-chart-head p{font-size:13.5px; line-height:1.55; color:var(--muted); margin:0; max-width:78ch}
+.bench-plot{
+  margin-top:20px; height:190px; display:flex; align-items:flex-end; gap:14px; padding:18px 18px 0;
+  border-radius:12px; border:1px solid var(--line-soft);
+  background:repeating-linear-gradient(to top, transparent 0 37px, var(--line-soft) 37px 38px);
+}
+.bench-plot span{
+  flex:1; display:block; border-radius:8px 8px 0 0;
+  background:linear-gradient(to top, var(--accent-soft), var(--accent-line));
+  border:1px dashed var(--accent-line); border-bottom:0; opacity:.7;
+}
+.bench-plot span:nth-child(1){height:34%}
+.bench-plot span:nth-child(2){height:58%}
+.bench-plot span:nth-child(3){height:46%}
+.bench-plot span:nth-child(4){height:74%}
+.bench-plot span:nth-child(5){height:62%}
+.bench-plot span:nth-child(6){height:88%}
+
+/* ---------- footer ---------- */
+.doc-footer{
+  margin-top:76px; padding-top:26px; border-top:1px solid var(--line);
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:14px 30px;
+  font-size:12.5px; line-height:1.65; color:var(--muted);
+}
+.doc-footer code{font-family:var(--mono); font-size:11.5px; color:var(--footer-code)}
+.doc-footer strong{color:var(--footer-strong)}
+
+/* ---------- lightbox ---------- */
+.lightbox{
+  position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center;
+  padding:2.5vh 2.5vw; background:var(--lightbox-overlay); backdrop-filter:blur(8px);
+}
+.lightbox.open{display:flex}
+.lightbox-panel{
+  position:relative; display:flex; flex-direction:column; overflow:hidden;
+  width:min(96vw,1680px); height:min(94vh,1080px);
+  background:var(--lightbox-img-bg); border:1px solid var(--line); border-radius:16px;
+  box-shadow:0 30px 90px rgba(0,0,0,.45);
+}
+.lightbox-bar{
+  flex:none; display:flex; align-items:center; gap:14px; min-height:58px;
+  padding:11px 14px 11px 20px; border-bottom:1px solid var(--line); background:var(--card);
+}
+.lightbox-heading{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; line-height:1.25}
+.lightbox-kicker{
+  font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:var(--faint);
+}
+.lightbox-heading strong{
+  font-family:var(--serif); font-weight:500; font-size:19px; letter-spacing:-.01em;
+  color:var(--heading-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.lightbox-tools{flex:none; display:flex; align-items:center; gap:6px}
+.lb-btn{
+  display:inline-grid; place-items:center; min-width:34px; height:34px; padding:0 10px;
+  border:1px solid var(--line); border-radius:9px; background:transparent; color:var(--muted);
+  font:inherit; font-family:var(--mono); font-size:11.5px; line-height:1; cursor:pointer;
+  transition:color .15s ease, border-color .15s ease, background .15s ease;
+}
+.lb-btn:hover{color:var(--ink); border-color:var(--faint); background:var(--line-soft)}
+.lb-btn:focus-visible{outline:2px solid var(--faint); outline-offset:2px}
+.lb-btn:disabled{opacity:.4; cursor:default}
+.lb-zoom-display{min-width:58px; font-variant-numeric:tabular-nums}
+.lb-close{
+  width:34px; padding:0; margin-left:2px; border-radius:999px;
+  font-family:var(--sans); font-size:20px; color:var(--muted);
+}
+.lb-close:hover{color:var(--ink)}
+.lightbox-viewport{
+  position:relative; flex:1; min-height:0; overflow:hidden; cursor:grab; touch-action:none;
+  user-select:none; -webkit-user-select:none;
+  background:
+    radial-gradient(circle at 1px 1px, var(--canvas-dot) 1px, transparent 0) 0 0 / 18px 18px,
+    var(--canvas-bg);
+}
+.lightbox-viewport.panning{cursor:grabbing}
+.lightbox-viewport.panning .lb-pan-hint{opacity:0}
+.lightbox-canvas{
+  position:absolute; left:0; top:0; display:block; min-width:0; min-height:0;
+  transform-origin:0 0; will-change:transform;
+}
+.lightbox-canvas > svg{
+  display:block; width:auto !important; max-width:none !important; height:auto !important; margin:0 !important;
+}
+.lb-pan-hint{
+  position:absolute; right:14px; bottom:12px; pointer-events:none;
+  padding:5px 9px; border:1px solid var(--line); border-radius:999px;
+  background:var(--chip-bg); color:var(--faint); font-size:11px; letter-spacing:.01em;
+  transition:opacity .2s ease;
+}
+.lb-pin-badge{position:static; transform:none; flex:none; box-shadow:none}
+
+/* ---------- responsive ---------- */
+@media (max-width:1040px){
+  .layout{grid-template-columns:1fr}
+  .sidebar{position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); padding:22px 22px 18px}
+  .side-note{display:none}
+  .toc{flex-direction:row; overflow-x:auto; gap:14px; padding-bottom:6px}
+  .nav-group{min-width:220px}
+  .side-foot{display:none}
+  main{padding-top:34px}
+  .card-notes{grid-template-columns:1fr; gap:8px}
+  .bench-grid{grid-template-columns:1fr}
+}
+@media (max-width:620px){
+  .card-head{padding:20px 18px 14px}
+  .canvas{padding:22px 14px}
+  .card-notes{padding:16px 18px 20px}
+  h1{font-size:40px}
+  .legend-hint{margin-left:0}
+  .lightbox{padding:0}
+  .lightbox-panel{width:100vw; height:100dvh; border-radius:0; border:0}
+  .lightbox-bar{padding:9px 10px 9px 14px; gap:8px}
+  .lightbox-heading strong{font-size:16px}
+  .lightbox-kicker,.lb-pan-hint{display:none}
+  .lb-btn{padding:0 8px; min-width:32px; height:32px}
+  .lb-zoom-display{min-width:50px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none !important; transition:none !important; scroll-behavior:auto !important}
+}
+
+/* ---------- print ---------- */
+@page{margin:13mm 12mm}
+@media print{
+  *{-webkit-print-color-adjust:exact !important; print-color-adjust:exact !important}
+  html[data-theme="dark"]{
+    color-scheme:light;
+    --paper:#fff; --card:#fff; --ink:#17202A; --muted:#5B6776; --faint:#8A94A3;
+    --line:#E6E1D7; --line-soft:#F0ECE3;
+    --title-ink:#141B22; --title-em:#8C4A2F; --lede-ink:#46525F;
+    --chip-bg:#fff; --chip-ink:#44505D; --chip-strong:#17202A; --chip-code:#5B6776;
+    --heading-ink:#151D25; --chapter-intro:#56626F;
+    --fig-id:#A2A9B3; --card-sub:#607080;
+    --canvas-bg:#fff; --canvas-dot:transparent;
+    --notes-ink:#46525F; --code-bg:#F4F1EA; --code-border:#E8E3D9; --code-ink:#3A4652;
+    --footer-code:#4B5663; --footer-strong:#2A3541;
+    --card-shadow:none;
+  }
+  html[data-theme="dark"] .chapter[data-accent="amber"]{--accent:#B45309; --accent-soft:#FEF3C7; --accent-line:#F3D9AE}
+  html[data-theme="dark"] .chapter[data-accent="teal"]{--accent:#0F766E; --accent-soft:#CCFBF1; --accent-line:#A7E3D8}
+  html[data-theme="dark"] .chapter[data-accent="blue"]{--accent:#1D4ED8; --accent-soft:#DBEAFE; --accent-line:#BFD4F8}
+  html[data-theme="dark"] .chapter[data-accent="violet"]{--accent:#6D28D9; --accent-soft:#EDE9FE; --accent-line:#D5C9F7}
+  html[data-theme="dark"] .chapter[data-accent="rose"]{--accent:#BE123C; --accent-soft:#FFE4E6; --accent-line:#F6C4CB}
+  html[data-theme="dark"] .chapter[data-accent="green"]{--accent:#047857; --accent-soft:#D1FAE5; --accent-line:#A7F3D0}
+  .theme-toggle,.print-btn,.zoom-btn,.pin-badge,.legend-hint{display:none !important}
+  body{background:#fff}
+  .layout{display:block}
+  .sidebar,.lightbox{display:none !important}
+  main{max-width:none; padding:0}
+  .card{box-shadow:none; break-inside:avoid; page-break-inside:avoid; border-color:#ddd}
+  .chapter{break-before:page}
+  .canvas{background:#fff; overflow:visible; padding:20px 16px}
+  .atlas-host > svg{max-width:100% !important; height:auto !important}
+  .atlas-host svg .atlas-edge{opacity:1 !important; filter:none !important}
+  .atlas-host svg [data-atlas-node]{opacity:1 !important}
+  .atlas-host:not(.mounted) .fig-skeleton{display:none}
+  .bench-card,.bench-chart{box-shadow:none; break-inside:avoid; page-break-inside:avoid}
+  .bench-plot{break-inside:avoid; page-break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand-row">
+      <a class="brand" href="#top">
+        <span class="brand-mark">⇄</span>
+        <span class="brand-text"><strong>TCP Load Balancer</strong><span>Diagram Atlas</span></span>
+      </a>
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+    <button class="print-btn" id="print-btn" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
+      <span>Print / Save PDF</span>
+    </button>
+    <p class="side-note">Kernel primitives, routing mechanisms, both proxy engines, and the assembled process — drawn as one set of diagrams.</p>
+    <nav class="toc"><div class="nav-group" data-accent="amber"><a class="nav-chapter" href="#ch-bricks"><span>01</span>The tiny pieces</a><a class="nav-fig" href="#fig-brick-fd"><span>01</span>A socket is an fd; accept makes a new one</a><a class="nav-fig" href="#fig-brick-tcp-halves"><span>02</span>A TCP connection is two independent directions</a><a class="nav-fig" href="#fig-brick-backend"><span>03</span>Backend — the shared control block</a><a class="nav-fig" href="#fig-brick-buffer"><span>04</span>The fixed 16 KiB buffer</a><a class="nav-fig" href="#fig-brick-session"><span>05</span>Session — one connection, both fds</a><a class="nav-fig" href="#fig-brick-epoll"><span>06</span>epoll — interest list in, ready events out</a><a class="nav-fig" href="#fig-brick-shared-state"><span>07</span>Shared counters — one writer, many readers</a></div>
+<div class="nav-group" data-accent="teal"><a class="nav-chapter" href="#ch-mechanisms"><span>02</span>How the pieces decide and move data</a><a class="nav-fig" href="#fig-mech-round-robin"><span>08</span>Round robin — one atomic ticket per candidate</a><a class="nav-fig" href="#fig-mech-least-connections"><span>09</span>Least connections — serialize the pick, keep the counts atomic</a><a class="nav-fig" href="#fig-mech-consistent-hashing"><span>10</span>Consistent hashing — a fixed ring of virtual nodes</a><a class="nav-fig" href="#fig-mech-health-probe"><span>11</span>The active probe — non-blocking connect, then poll</a><a class="nav-fig" href="#fig-mech-health-sweep"><span>12</span>check_loop — sequential sweeps on a timer</a><a class="nav-fig" href="#fig-mech-relay-accept"><span>13</span>The threaded relay — accept, connect, spawn two relays</a><a class="nav-fig" href="#fig-mech-relay-loop"><span>14</span>One relay direction — recv, send all, then half-close or abort</a><a class="nav-fig" href="#fig-mech-signals"><span>15</span>Signals — ignore SIGPIPE, wait on SIGUSR1</a></div>
+<div class="nav-group" data-accent="blue"><a class="nav-chapter" href="#ch-components"><span>03</span>Assembled machines</a><a class="nav-fig" href="#fig-comp-module-map"><span>16</span>Who includes whom — the module map</a><a class="nav-fig" href="#fig-comp-main-startup"><span>17</span>main() — wiring the process in order</a><a class="nav-fig" href="#fig-comp-algorithm-vtable"><span>18</span>LbAlgorithm — one interface, three strategies, one shared object</a><a class="nav-fig" href="#fig-comp-cli-config"><span>19</span>CLI options → Config → consumers</a><a class="nav-fig" href="#fig-comp-logging"><span>20</span>Logging — header-only macros straight to stderr</a><a class="nav-fig" href="#fig-comp-dummy-backend"><span>21</span>dummy_backend — the event-driven test target</a></div>
+<div class="nav-group" data-accent="violet"><a class="nav-chapter" href="#ch-epoll"><span>04</span>The event-loop engine</a><a class="nav-fig" href="#fig-epoll-loop"><span>22</span>EpollCore::start() — setup and loop skeleton</a><a class="nav-fig" href="#fig-epoll-dispatch"><span>23</span>Inside one event batch — dispatch order per fd</a><a class="nav-fig" href="#fig-epoll-mask-gating"><span>24</span>update_session_epoll — four rules, one cached-mask compare</a><a class="nav-fig" href="#fig-epoll-session-state-machine"><span>25</span>Canonical Session state machine</a><a class="nav-fig" href="#fig-epoll-failover-sequence"><span>26</span>Passive failover — retrying the next backend inside one session</a><a class="nav-fig" href="#fig-epoll-deferred-fin"><span>27</span>Deferred FIN — shutdown only after queued bytes leave</a><a class="nav-fig" href="#fig-epoll-close-session"><span>28</span>close_session — the one exit door, latched</a><a class="nav-fig" href="#fig-epoll-workers"><span>29</span>-e -w N — N independent event loops on one port</a></div>
+<div class="nav-group" data-accent="rose"><a class="nav-chapter" href="#ch-system"><span>05</span>All the bricks, connected</a><a class="nav-fig" href="#fig-sys-architecture"><span>30</span>The whole process — two engines, one shared pool</a><a class="nav-fig" href="#fig-sys-brick-to-assembly"><span>31</span>From bricks to the assembled load balancer</a><a class="nav-fig" href="#fig-sys-process-threads"><span>32</span>Threads, sockets and ports — who is running where</a></div>
+<div class="nav-group" data-accent="green"><a class="nav-chapter" href="#ch-benchmarks"><span>06</span>Measured behaviour</a><a class="nav-fig" href="#benchmarks"><span>—</span>Benchmark results</a></div></nav>
+    <div class="side-foot"><span>32 diagrams</span><span>6 chapters</span></div>
+  </aside>
+
+  <main id="top">
+    <header class="hero">
+      <div class="eyebrow">TCP load balancer · diagram atlas</div>
+      <h1>The load balancer,<br/><em>brick by brick.</em></h1>
+      <p class="lede">A visual atlas of the project: kernel and data primitives, the mechanisms that route and relay traffic, the components that combine them, both proxy engines, and the complete process view.</p>
+      <div class="hero-meta">
+        <span class="chip"><strong>32</strong> diagrams</span>
+        <span class="chip"><strong>6</strong> chapters</span>
+        <span class="chip">threaded + event-loop engines</span>
+        <span class="chip">one offline page</span>
+      </div>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-swatch legend-out"></span> outgoing arrows</div>
+        <div class="legend-item"><span class="legend-swatch legend-in"></span> incoming arrows</div>
+        <div class="legend-item legend-hint">Hover a box to trace edges · then hold Ctrl or Shift to pin it · click a diagram to open zoom &amp; pan</div>
+      </div>
+    </header>
+
+    
+<section class="chapter" id="ch-bricks" data-accent="amber">
+  <header class="chapter-head">
+    <div class="chapter-kicker">Chapter 01 · Bricks</div>
+    <h2>The tiny pieces</h2>
+    <p class="chapter-intro">Everything else is built out of these. A file descriptor, the two directions of a TCP connection, a shared counter block, a 16 KiB buffer, one session object, and the kernel readiness model.</p>
+  </header>
+
+<figure class="card" id="fig-brick-fd" data-fig-id="brick-fd">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 01 · Brick · fd</span>
+    </div>
+    <h3>A socket is an fd; accept makes a new one</h3>
+    <p class="card-sub">One TCP connection has a socket at each end. The listening socket only accepts; the accepted socket carries the bytes.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="brick-fd" data-script="figs/brick-fd.js" aria-label="A socket is an fd; accept makes a new one">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>accept() returns a brand-new fd for the connection; the listener stays in listen() and is never used to read or write data.</li><li>fds are process-local integers. The same number in two processes is two different kernel sockets.</li><li>In the proxy one client connection becomes two fds and two TCP legs: client_fd and backend_fd.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-brick-tcp-halves" data-fig-id="brick-tcp-halves">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 02 · Brick · TCP halves</span>
+    </div>
+    <h3>A TCP connection is two independent directions</h3>
+    <p class="card-sub">The client→backend stream and the backend→client stream can finish separately; the half-close is how each side says &quot;I am done sending&quot;.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="brick-tcp-halves" data-script="figs/brick-tcp-halves.js" aria-label="A TCP connection is two independent directions">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>recv() == 0 means the peer sent FIN (finished sending) — our own send side is still open.</li><li>shutdown(fd, SHUT_WR) sends FIN for one direction only; close(fd) frees the whole fd and can send RST if unread data exists.</li><li>The proxy turns one side's EOF into SHUT_WR on the other side, so the response can still travel back.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-brick-backend" data-fig-id="brick-backend">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 03 · Brick · Backend</span>
+    </div>
+    <h3>Backend — the shared control block</h3>
+    <p class="card-sub">One struct per -b endpoint, held in config.backends and touched by every thread in the process.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="brick-backend" data-script="figs/brick-backend.js" aria-label="Backend — the shared control block">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>HealthChecker probes each backend and stores UP / DOWN on changes; ProxyCore and EpollCore passive failover can also store DOWN after a failed connect.</li><li>active_connections is +1 for a live upstream session and -1 when it ends or a connecting attempt is abandoned.</li><li>backend_selections is a cumulative counter bumped by the algorithm that picked it; all three counters are std::atomic.</li><li>addr is cached after the first successful getaddrinfo under address_mutex; Backend is movable but non-copyable.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-brick-buffer" data-fig-id="brick-buffer">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 04 · Brick · Buffer</span>
+    </div>
+    <h3>The fixed 16 KiB buffer</h3>
+    <p class="card-sub">head and tail turn a fixed array into a queue without reallocating on every partial send.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="brick-buffer" data-script="figs/brick-buffer.js" aria-label="The fixed 16 KiB buffer">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>length() = tail - head; space() = sizeof(data) - tail — it counts room at the tail only.</li><li>consume(n) just advances head; already-sent bytes become an ignored front hole. compact() memmoves the unsent remainder back to offset 0.</li><li>Allocated lazily with make_unique on the first bytes, freed with reset() as soon as the buffer empties.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-brick-session" data-fig-id="brick-session">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 05 · Brick · Session</span>
+    </div>
+    <h3>Session — one connection, both fds</h3>
+    <p class="card-sub">The event-loop state machine&#x27;s memory: two directions, two fd masks, and connect/failover bookkeeping.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="brick-session" data-script="figs/brick-session.js" aria-label="Session — one connection, both fds">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Direction fields: client_read_closed + c2b_buffer, and backend_read_closed + b2c_buffer.</li><li>sessions maps BOTH fds to the same shared_ptr&lt;Session&gt; — a readiness event gives you only an fd.</li><li>pending_connects holds only sessions, because the 250 ms sweep must find connecting sessions and the backend fd changes on retry.</li><li>shared_ptr keeps the session alive if a handler calls close_session() and erases both map entries mid-call.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-brick-epoll" data-fig-id="brick-epoll">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 06 · Brick · epoll</span>
+    </div>
+    <h3>epoll — interest list in, ready events out</h3>
+    <p class="card-sub">One epoll_wait call watches many fds; the kernel returns only the ones whose condition is currently true.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="brick-epoll" data-script="figs/brick-epoll.js" aria-label="epoll — interest list in, ready events out">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>EPOLLIN on a listener means accept() will not block; on a socket it means recv() will not block (bytes, EOF, or error).</li><li>EPOLLOUT means send() will not block. Sockets are almost always writable, so it is subscribed only when useful.</li><li>EPOLLERR and EPOLLHUP are delivered even when not requested; level-triggered (the default) repeats an fd until its condition is cleared.</li><li>epoll_wait returns entries {events, data.fd} from fds you registered earlier; closing the epoll fd does not close them.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-brick-shared-state" data-fig-id="brick-shared-state">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 07 · Brick · shared state</span>
+    </div>
+    <h3>Shared counters — one writer, many readers</h3>
+    <p class="card-sub">Everything threads share lives on Backend as std::atomic fields: a status flag and two counters.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="brick-shared-state" data-script="figs/brick-shared-state.js" aria-label="Shared counters — one writer, many readers">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>HealthChecker is the steady-state writer of status (UP/DOWN changes); passive failover may also store DOWN on a failed connect.</li><li>active_connections is +1 when a live upstream session binds to a backend and -1 when it ends — in the epoll engine also on every failover retry.</li><li>backend_selections is a plain ever-growing counter bumped by whichever algorithm picked the backend.</li><li>atomics make each load/store/fetch_add indivisible, not a multi-field snapshot — "best effort" by design.</li></ul>
+  </figcaption>
+</figure>
+</section>
+
+<section class="chapter" id="ch-mechanisms" data-accent="teal">
+  <header class="chapter-head">
+    <div class="chapter-kicker">Chapter 02 · Mechanisms</div>
+    <h2>How the pieces decide and move data</h2>
+    <p class="chapter-intro">The routing algorithms, the health probe loop, the threaded relay, and the signal plumbing — each one is a small machine built from the bricks.</p>
+  </header>
+
+<figure class="card" id="fig-mech-round-robin" data-fig-id="mech-round-robin">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 08 · Mechanism · Round robin</span>
+    </div>
+    <h3>Round robin — one atomic ticket per candidate</h3>
+    <p class="card-sub">A shared counter spreads connections evenly across UP backends; DOWN entries simply consume their turn.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-round-robin" data-script="figs/mech-round-robin.js" aria-label="Round robin — one atomic ticket per candidate">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>counter.fetch_add(1) is atomic, so worker threads never hand out the same ticket.</li><li>One ticket is consumed per candidate tried — the loop tries at most backends.size() entries, so an all-DOWN pool terminates with nullptr.</li><li>Ignoring client_ip is deliberate: routing is per TCP connection, never per HTTP request.</li><li>Because the counter lives on one shared algorithm object, every epoll worker advances the same sequence.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-mech-least-connections" data-fig-id="mech-least-connections">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 09 · Mechanism · Least connections</span>
+    </div>
+    <h3>Least connections — serialize the pick, keep the counts atomic</h3>
+    <p class="card-sub">Scan every UP backend and take the one with the fewest active connections; a mutex stops two threads picking the same &quot;light&quot; backend.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-least-connections" data-script="figs/mech-least-connections.js" aria-label="Least connections — serialize the pick, keep the counts atomic">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>A std::lock_guard&lt;std::mutex&gt; around the whole scan serializes selection — correctness first, throughput second.</li><li>active_connections is loaded with .load() and compared as an int snapshot; ties keep the first backend seen.</li><li>The lock cannot cover connection lifetimes, so counts can move while the scan runs — best-effort by design.</li><li>DOWN backends are skipped in the scan; no UP backend means nullptr and the caller closes the client.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-mech-consistent-hashing" data-fig-id="mech-consistent-hashing">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 10 · Mechanism · Consistent hashing</span>
+    </div>
+    <h3>Consistent hashing — a fixed ring of virtual nodes</h3>
+    <p class="card-sub">Each client IP hashes onto a prebuilt ring; if the landing backend is DOWN, walk clockwise to the next UP one.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-consistent-hashing" data-script="figs/mech-consistent-hashing.js" aria-label="Consistent hashing — a fixed ring of virtual nodes">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>The ring is built once in the constructor: 100 vnodes per backend, hashed from "ip:port#i" into std::map&lt;size_t, size_t&gt;.</li><li>select_backend() hashes client_ip (from inet_ntoa in ProxyCore), lower_bound gives the clockwise entry, end() wraps to begin().</li><li>Walking skips DOWN entries until an UP backend is found or the walk returns to the start; still DOWN means nullptr.</li><li>read-only after construction, so lookups need no mutex; the ring is fixed at startup — pool changes are not supported.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-mech-health-probe" data-fig-id="mech-health-probe">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 11 · Mechanism · One probe</span>
+    </div>
+    <h3>The active probe — non-blocking connect, then poll</h3>
+    <p class="card-sub">One fresh socket per probe proves only that a TCP handshake completes within 2 seconds; the sweep runs these one after another.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-health-probe" data-script="figs/mech-health-probe.js" aria-label="The active probe — non-blocking connect, then poll">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>A refused connect makes poll return immediately with POLLERR; only getsockopt(SO_ERROR) == 0 tells "connected" from "rejected".</li><li>poll is used instead of select because select's fd_set is a fixed 1024-bit mask and fd numbers can exceed that.</li><li>freeaddrinfo + close run on every path after getaddrinfo succeeds; the only early return is before res exists.</li><li>Reaching the listen backlog passes the probe even if the app never calls accept — L4 health is not application health.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-mech-health-sweep" data-fig-id="mech-health-sweep">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 12 · Mechanism · Probe sweep</span>
+    </div>
+    <h3>check_loop — sequential sweeps on a timer</h3>
+    <p class="card-sub">One background thread walks every backend in order, probes each with the 2 s connect test, and remembers only changes.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-health-sweep" data-script="figs/mech-health-sweep.js" aria-label="check_loop — sequential sweeps on a timer">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>The real period is interval + total probe time: sleep_for starts after the whole sweep finishes, not at a fixed deadline per backend.</li><li>One blackholed backend delays every backend after it in the list, bounded by the 2 s poll timeout each.</li><li>status.store and the UP/DOWN log line happen only when the status changes — otherwise a DOWN backend would log every interval forever.</li><li>running is std::atomic&lt;bool&gt;: a plain bool could be hoisted out of the loop by the optimizer and never see the destructor's false.</li><li>~HealthChecker sets running = false and joins; sleep_for is not interruptible, so destruction can block up to interval_seconds.</li><li>Health checking is the only writer of status; every routing decision is a reader of the same atomic.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-mech-relay-accept" data-fig-id="mech-relay-accept">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 13 · Mechanism · Relay spawn</span>
+    </div>
+    <h3>The threaded relay — accept, connect, spawn two relays</h3>
+    <p class="card-sub">ProxyCore blocks on accept, connects an upstream with a bounded 250 ms wait, and gives each direction its own blocking relay thread.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-relay-accept" data-script="figs/mech-relay-accept.js" aria-label="The threaded relay — accept, connect, spawn two relays">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>The accept thread spawns a detached handler thread per client; accept itself never waits on DNS, connect, or relay I/O.</li><li>With passive failover, the handler retries up to backends.size() attempts: resolve, non-blocking connect + poll(250 ms) + SO_ERROR, mark a failed backend DOWN, then try the next.</li><li>active_connections.fetch_add(1) runs only after an upstream connect succeeds; a shared ConnectionTracker decrements it exactly once when both relay threads finish.</li><li>The handler thread runs client→backend itself and spawns one detached thread for backend→client; both share the tracker that closes both fds.</li><li>On the non-failover path or an exhausted pool, the client fd is closed and no active count is taken.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-mech-relay-loop" data-fig-id="mech-relay-loop">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 14 · Mechanism · Relay loop</span>
+    </div>
+    <h3>One relay direction — recv, send all, then half-close or abort</h3>
+    <p class="card-sub">relay_traffic(from_fd, to_fd, tracker) copies one direction with an 8 KiB stack buffer; shutdown() signals the peer while the tracker owns final cleanup.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-relay-loop" data-script="figs/mech-relay-loop.js" aria-label="One relay direction — recv, send all, then half-close or abort">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Two calls run per connection, one per direction on separate detached threads; both hold the same shared_ptr&lt;ConnectionTracker&gt;.</li><li>On EOF (recv == 0) it exits cleanly and calls shutdown(to_fd, SHUT_WR) so the opposite direction can still finish delivering its reply.</li><li>A fatal recv or send error calls shutdown(SHUT_RDWR) on both fds — close() alone would not wake the other thread blocked in recv().</li><li>SIGPIPE is ignored process-wide, so writing to a dead peer returns EPIPE instead of killing the process.</li><li>send() loops over partial writes and EINTR; there is no userspace buffer — blocking recv/send bounds each thread to the 8 KiB stack buffer plus kernel socket buffers.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-mech-signals" data-fig-id="mech-signals">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 15 · Mechanism · Signals</span>
+    </div>
+    <h3>Signals — ignore SIGPIPE, wait on SIGUSR1</h3>
+    <p class="card-sub">Two signal decisions keep a multithreaded proxy from dying on a closed peer or printing from an unsafe handler.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="mech-signals" data-script="figs/mech-signals.js" aria-label="Signals — ignore SIGPIPE, wait on SIGUSR1">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>SIGPIPE is ignored at startup, so write-side failures surface as a normal EPIPE error inside relay/session handlers.</li><li>SIGUSR1 is blocked with pthread_sigmask BEFORE any thread starts, so every thread inherits the block.</li><li>A dedicated thread sits in sigwait and prints stats using iostreams — safe, unlike printf inside a signal handler.</li><li>The stats thread reads the atomic fields of every Backend through a global pointer; stats are a snapshot, not a lock.</li><li>No handler is installed for SIGINT/SIGTERM — there is no graceful shutdown path; the process just exits.</li></ul>
+  </figcaption>
+</figure>
+</section>
+
+<section class="chapter" id="ch-components" data-accent="blue">
+  <header class="chapter-head">
+    <div class="chapter-kicker">Chapter 03 · Components</div>
+    <h2>Assembled machines</h2>
+    <p class="chapter-intro">How the bricks and mechanisms are wired into files, threads, and the startup path of the running binary.</p>
+  </header>
+
+<figure class="card" id="fig-comp-module-map" data-fig-id="comp-module-map">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 16 · Component · Modules</span>
+    </div>
+    <h3>Who includes whom — the module map</h3>
+    <p class="card-sub">Headers point down toward two shared leaves: logger and the Backend control block. Only main.cpp names every concrete type.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="comp-module-map" data-script="figs/comp-module-map.js" aria-label="Who includes whom — the module map">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>ProxyCore and EpollCore see LbAlgorithm (abstract), never RoundRobin, LeastConnections or ConsistentHashing — the factory lives in main.cpp.</li><li>HealthChecker, ProxyCore and EpollCore share the same vector&lt;Backend&gt;&amp; by reference and the same shared_ptr&lt;LbAlgorithm&gt;; no copies, one shared pool.</li><li>CMake builds one loadbalancer binary from main + proxy_core + epoll_core + algorithms + config + health_checker, plus two standalone helpers.</li><li>main.cpp selects the engine with -e: ProxyCore for blocking threads, EpollCore for one or N event-loop workers.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-comp-main-startup" data-fig-id="comp-main-startup">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 17 · Component · Startup</span>
+    </div>
+    <h3>main() — wiring the process in order</h3>
+    <p class="card-sub">One function builds every long-lived object in order; the chosen engine then runs until the process exits.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="comp-main-startup" data-script="figs/comp-main-startup.js" aria-label="main() — wiring the process in order">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>SIGPIPE is ignored before any socket exists; SIGUSR1 is blocked before the first thread is created so every thread inherits the mask.</li><li>The algorithm is chosen once at startup and stored as shared_ptr&lt;LbAlgorithm&gt;; the branch chain also owns the fallback to round robin.</li><li>HealthChecker starts before the engine so status is already being probed while the listener comes up; it receives the same vector&lt;Backend&gt;&amp; by reference.</li><li>With -e off, ProxyCore::start() runs the accept loop forever on main. With -e on, main runs one EpollCore directly (workers == 1) or spawns N pinned workers that each own an EpollCore and listener, then joins them.</li><li>passive_failover is passed into both core constructors so -F applies to either engine.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-comp-algorithm-vtable" data-fig-id="comp-algorithm-vtable">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 18 · Component · Polymorphism</span>
+    </div>
+    <h3>LbAlgorithm — one interface, three strategies, one shared object</h3>
+    <p class="card-sub">The call site holds only a base pointer; the vtable picks the concrete selection function at runtime.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="comp-algorithm-vtable" data-script="figs/comp-algorithm-vtable.js" aria-label="LbAlgorithm — one interface, three strategies, one shared object">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Every concrete class lives behind a shared_ptr&lt;LbAlgorithm&gt;; make_shared allocates the derived object and the upcast to base adds no second allocation.</li><li>Static type = LbAlgorithm* (what the compiler sees); dynamic type = whichever derived class was constructed at startup.</li><li>Each subclass keeps its own private state — an atomic counter, a mutex, or a fixed ring — and a virtual destructor lets shared_ptr destroy it safely.</li><li>In -e -w N, every worker copies the same shared_ptr, so round-robin tickets and least-connection locking stay process-wide, not per worker.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-comp-cli-config" data-fig-id="comp-cli-config">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 19 · Component · CLI config</span>
+    </div>
+    <h3>CLI options → Config → consumers</h3>
+    <p class="card-sub">getopt parses every flag once into a plain struct; the rest of the program reads fields, never argv.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="comp-cli-config" data-script="figs/comp-cli-config.js" aria-label="CLI options → Config → consumers">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>getopt string "p:a:h:b:ew:F": colon means the option takes a value, so p/a/h/b/w take arguments and e/F are switches.</li><li>Defaults live in Config: port 8080, round_robin, 5 s probes, 1 worker, passive failover true, empty pool.</li><li>If no -b is given after parsing, the pool falls back to 127.0.0.1:9001, 9002 and 9003.</li><li>Unknown option or non-numeric value → print usage and exit(1); malformed -b without a colon → warning, skipped.</li><li>-e selects EpollCore instead of ProxyCore; -w sets the number of pinned epoll workers; -F disables passive failover.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-comp-logging" data-fig-id="comp-logging">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 20 · Component · Logging</span>
+    </div>
+    <h3>Logging — header-only macros straight to stderr</h3>
+    <p class="card-sub">LOG_INFO / LOG_WARN / LOG_ERROR are preprocessor macros that print a local timestamp and the message in one expression.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="comp-logging" data-script="figs/comp-logging.js" aria-label="Logging — header-only macros straight to stderr">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Logger::current_time() is an inline function using localtime_r (thread-safe) and strftime("%Y-%m-%d %H:%M:%S").</li><li>The macro expands to a single std::cerr chain, so callers can stream code-style: LOG_INFO("port " &lt;&lt; port).</li><li>There is no mutex: under concurrent threads log lines from different threads can interleave; acceptable at this scale.</li><li>std::endl flushes every line; logs go to stderr, while stats tables from SIGUSR1 also use std::cerr.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-comp-dummy-backend" data-fig-id="comp-dummy-backend">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 21 · Component · Dummy backend</span>
+    </div>
+    <h3>dummy_backend — the event-driven test target</h3>
+    <p class="card-sub">A non-blocking epoll responder that answers any received bytes with a fixed HTTP 200 and X-Backend-Port header, serving many test clients at once.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="comp-dummy-backend" data-script="figs/comp-dummy-backend.js" aria-label="dummy_backend — the event-driven test target">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>One process per backend port; startup creates a non-blocking listener, sets SO_REUSEADDR, creates the epoll instance, and registers server_fd for EPOLLIN.</li><li>accept() loops until EAGAIN; each client is set non-blocking and registered EPOLLIN | EPOLLRDHUP with an empty ClientState in clients.</li><li>The responder does not parse HTTP: n > 0 queues a fixed response, output is sent in EPOLLOUT and partial writes resume from sent; EAGAIN/EINTR return to the loop.</li><li>After each event the client's mask is refreshed to EPOLLIN while idle, EPOLLOUT while output remains, always with EPOLLRDHUP; EPOLLERR/HUP or a failed epoll_ctl closes it.</li><li>A read EOF sets read_closed; the client closes once read_closed && output.empty(). Header says keep-alive but the response ends and EOF closes; non-EOF clients stay connected for more request bytes.</li></ul>
+  </figcaption>
+</figure>
+</section>
+
+<section class="chapter" id="ch-epoll" data-accent="violet">
+  <header class="chapter-head">
+    <div class="chapter-kicker">Chapter 04 · Epoll engine</div>
+    <h2>The event-loop engine</h2>
+    <p class="chapter-intro">How the event-loop engine turns readiness into complete TCP sessions: one epoll instance per worker, non-blocking sockets, per-direction buffers, passive failover, and clean teardown.</p>
+  </header>
+
+<figure class="card" id="fig-epoll-loop" data-fig-id="epoll-loop">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 22 · Engine · Loop</span>
+    </div>
+    <h3>EpollCore::start() — setup and loop skeleton</h3>
+    <p class="card-sub">A worker owns one listener, one epoll instance, and one sessions map; the loop waits, dispatches a batch, then sweeps connecting sessions.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-loop" data-script="figs/epoll-loop.js" aria-label="EpollCore::start() — setup and loop skeleton">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>The listener is non-blocking and registered EPOLLIN; SO_REUSEPORT lets several workers bind the same port in -e -w N mode.</li><li>epoll_wait sleeps forever (-1) when no upstream connect is pending, and ticks every 50 ms otherwise so the 250 ms connect deadline is enforced by the loop.</li><li>An epoll_wait error with errno != EINTR breaks the loop; EINTR skips the batch (zero iterations) and still runs the timeout sweep.</li><li>The destructor closes only server_fd and epoll_fd; closing epoll does not close registered sockets, and start() never returns in normal operation.</li><li>The per-event dispatch order is drawn in the next figure.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-epoll-dispatch" data-fig-id="epoll-dispatch">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 23 · Engine · Dispatch</span>
+    </div>
+    <h3>Inside one event batch — dispatch order per fd</h3>
+    <p class="card-sub">For each ready entry the loop asks the same questions in order: listener, known fd, pending connect, EPOLLERR, then socket role.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-dispatch" data-script="figs/epoll-dispatch.js" aria-label="Inside one event batch — dispatch order per fd">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Listener event → handle_new_connection() loops accept() until EAGAIN, because one readiness can stand for several queued clients.</li><li>Unknown fd is normal: events[] is a snapshot, and an earlier event in the same batch may have closed that session and erased both fds.</li><li>A connecting backend fd is checked via getsockopt(SO_ERROR), not via revents bits; success then falls through to the EPOLLERR / I/O checks.</li><li>Failure of a pending connect skips the rest of this entry (continue): mark backend DOWN, retry via connect_session_backend() which registers a new fd, or close the session.</li><li>EPOLLERR on a known fd closes the session even if EPOLLIN is also set; the I/O handler is not called.</li><li>After a read handler, if the session is still open and EPOLLOUT was reported, the matching write handler runs in this same entry — read can enqueue, write can flush immediately.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-epoll-mask-gating" data-fig-id="epoll-mask-gating">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 24 · Engine · Mask rules</span>
+    </div>
+    <h3>update_session_epoll — four rules, one cached-mask compare</h3>
+    <p class="card-sub">The buffer that receives bytes decides whether the opposite source may keep reading; queued bytes decide whether the destination asks for EPOLLOUT.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-mask-gating" data-script="figs/epoll-mask-gating.js" aria-label="update_session_epoll — four rules, one cached-mask compare">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>EPOLLIN is gated by free space in the destination buffer (space() &gt; 0), not in the source's own buffer — that is TCP backpressure.</li><li>EPOLLOUT is requested only while there is a reason to write: queued bytes, or the backend connect is still unresolved.</li><li>A read-closed side stops asking for EPOLLIN but can still keep EPOLLOUT while response bytes for it sit in the other buffer.</li><li>epoll_ctl(MOD) runs only when the wanted mask differs from the cached mask; a MOD failure closes the session.</li><li>Every handler ends by calling this, so the kernel's interest list always matches the actual buffers and flags.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-epoll-session-state-machine" data-fig-id="epoll-session-state-machine">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 25 · Engine · State machine</span>
+    </div>
+    <h3>Canonical Session state machine</h3>
+    <p class="card-sub">One accepted connection moves through five states; failover loops back to CONNECTING, and half-close is asymmetric per direction.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-session-state-machine" data-script="figs/epoll-session-state-machine.js" aria-label="Canonical Session state machine">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>ACCEPTED exists between accept() (client fd in sessions, EPOLLIN registered) and the first connect_session_backend() call.</li><li>CONNECTING means connect() returned EINPROGRESS; the backend fd is watched EPOLLIN|EPOLLOUT and listed in pending_connects until SO_ERROR is read or 250 ms pass.</li><li>FAILOVER is a decision point, not a persistent state: mark the failed backend DOWN, clean up its fd and active_connections, then retry only while failover_retries &lt; backends.size().</li><li>HALF-CLOSED tracks the two read directions independently: EOF sets client_read_closed or backend_read_closed, and the SHUT_WR on the other fd waits until that direction's buffer drains.</li><li>CLOSED is latched by fully_closed: erase pending_connects, fetch_sub the backend once, and close client then backend through close_session().</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-epoll-failover-sequence" data-fig-id="epoll-failover-sequence">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 26 · Engine · Failover sequence</span>
+    </div>
+    <h3>Passive failover — retrying the next backend inside one session</h3>
+    <p class="card-sub">One client connection survives a failed upstream connect: the failed fd is removed, its count is returned, and a fresh socket is tried.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-failover-sequence" data-script="figs/epoll-failover-sequence.js" aria-label="Passive failover — retrying the next backend inside one session">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Every retry starts with cleanup at the top of connect_session_backend: remove_epoll + erase + close old backend fd, fetch_sub(1) on old Backend, backend_node = nullptr.</li><li>failover_retries lives on the Session and accumulates across retries, timeout sweeps and SO_ERROR failures — so at most backends.size() attempts happen per client connection.</li><li>The client is never closed during failover; bytes it sends while CONNECTING stay in c2b_buffer and are flushed when a backend finally connects.</li><li>An immediate connect failure (ECONNREFUSED) never registers or counts the fd; an in-flight one (EINPROGRESS) is counted (+1) and untangled by the cleanup.</li><li>With -F (passive_failover off), any connect failure goes straight to close_session and the client sees a closed connection.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-epoll-deferred-fin" data-fig-id="epoll-deferred-fin">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 27 · Engine · Half-close</span>
+    </div>
+    <h3>Deferred FIN — shutdown only after queued bytes leave</h3>
+    <p class="card-sub">A read side reaching EOF flips a flag immediately, but the FIN sent to the other peer waits until everything already read has been delivered.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-deferred-fin" data-script="figs/epoll-deferred-fin.js" aria-label="Deferred FIN — shutdown only after queued bytes leave">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>recv == 0 and a fatal recv error are treated the same: no more bytes will ever come from that side, so its *_read_closed flag becomes true.</li><li>shutdown(other_fd, SHUT_WR) is skipped while the matching buffer is non-empty or the backend connect is still in flight — closing now would drop queued request bytes.</li><li>The other direction stays fully usable: after backend receives SHUT_WR it can still send its response, which flows through b2c_buffer back to the client.</li><li>EAGAIN/EWOULDBLOCK/EINTR from recv or send return without touching flags or buffers; epoll will report readiness again.</li><li>Session teardown needs both read sides closed and both buffers empty (check_session_done) — one FIN alone never closes the session.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-epoll-close-session" data-fig-id="epoll-close-session">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 28 · Engine · Teardown</span>
+    </div>
+    <h3>close_session — the one exit door, latched</h3>
+    <p class="card-sub">Every failure path funnels here: error, timeout, failed ctl, end of both directions. The latch makes calling it twice harmless.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-close-session" data-script="figs/epoll-close-session.js" aria-label="close_session — the one exit door, latched">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Steps run in fixed order: latch check → erase from pending_connects → return active_connections → client fd cleanup → backend fd cleanup → fully_closed = true.</li><li>Each fd cleanup is remove_epoll (DEL) first, then close(), then sessions.erase(fd), then fd = -1 — never close before DEL, never -1 before erase.</li><li>backend_node is nulled right after fetch_sub(1), so the counter is decremented exactly once even if another path calls close_session later.</li><li>Buffers, read-closed flags, cached masks and failover_retries are not reset: the Session is destroyed when the last shared_ptr goes away; unsent bytes are dropped.</li><li>The handler's local shared_ptr keeps the Session alive after map entries are erased; the maps and pending set no longer reference it.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-epoll-workers" data-fig-id="epoll-workers">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 29 · Engine · Workers</span>
+    </div>
+    <h3>-e -w N — N independent event loops on one port</h3>
+    <p class="card-sub">Each worker is its own EpollCore with its own epoll instance and sessions map; SO_REUSEPORT lets every listener bind the same port.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="epoll-workers" data-script="figs/epoll-workers.js" aria-label="-e -w N — N independent event loops on one port">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>main spawns N worker threads only when use_epoll and workers &gt; 1; with -w 1 or no -w it runs one EpollCore directly on the main thread.</li><li>The worker lambda captures config and backends by reference and copies the shared_ptr&lt;LbAlgorithm&gt; — one algorithm object, N event loops.</li><li>main pins worker i to CPU core i with pthread_setaffinity_np; this assumes cores 0..workers-1 actually exist.</li><li>No session is shared between workers: each session belongs to the worker whose listener accepted it. Sharing happens only through Backend atomics, health status, and the algorithm object.</li><li>SO_REUSEPORT load-balances incoming SYNs across the listening workers; there is no handoff of an existing connection to another worker.</li><li>Health checker and SIGUSR1 stats thread are started once in main before workers, watching the same pool vector.</li></ul>
+  </figcaption>
+</figure>
+</section>
+
+<section class="chapter" id="ch-system" data-accent="rose">
+  <header class="chapter-head">
+    <div class="chapter-kicker">Chapter 05 · Whole system</div>
+    <h2>All the bricks, connected</h2>
+    <p class="chapter-intro">The complete system at a glance: both engines that share one backend pool and algorithm, plus the threads, sockets, and ports the OS sees.</p>
+  </header>
+
+<figure class="card" id="fig-sys-architecture" data-fig-id="sys-architecture">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 30 · System · Architecture</span>
+    </div>
+    <h3>The whole process — two engines, one shared pool</h3>
+    <p class="card-sub">A single loadbalancer process listens on :8080, routes each TCP connection into the backend pool, and keeps backend status fresh from two sources.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="sys-architecture" data-script="figs/sys-architecture.js" aria-label="The whole process — two engines, one shared pool">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>Clients speak one TCP connection to the proxy; the proxy opens a second TCP connection to whichever backend the algorithm returns.</li><li>The Backend pool vector, active health status and shared_ptr&lt;LbAlgorithm&gt; are the only state shared across threads; each connection's Session/buffers or relay stack stays private.</li><li>Two interchangeable engines sit behind the same pool and algorithm: ProxyCore (default) uses blocking accept + threads; EpollCore (-e) uses one event loop per worker, with SO_REUSEPORT for -w N.</li><li>HealthChecker runs as its own thread in both modes, probing every backend with a short-lived socket on the configured interval.</li><li>SIGUSR1 prints the stats table from a sigwait thread; SIGPIPE is ignored so a dead peer becomes EPIPE, not process death.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-sys-brick-to-assembly" data-fig-id="sys-brick-to-assembly">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 31 · System · Bricks to assembly</span>
+    </div>
+    <h3>From bricks to the assembled load balancer</h3>
+    <p class="card-sub">Each small piece from the first chapters has a specific home in the assembled system — nothing is decorative.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="sys-brick-to-assembly" data-script="figs/sys-brick-to-assembly.js" aria-label="From bricks to the assembled load balancer">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>A file descriptor and non-blocking mode are the atom; epoll readiness and TCP half-close are the two kernel behaviours built on it.</li><li>Buffer + Session + shared_ptr turn a stateless readiness notification into a resumable connection with memory between wakeups.</li><li>Backend atomics + the LbAlgorithm vtable let routing decisions and health updates happen from different threads without locking the pool.</li><li>The same bricks assemble two ways: blocking threads (ProxyCore) and an event loop (EpollCore); the shared pool and algorithm are identical in both.</li><li>Config and logging wrap the outside; signals keep the process alive long enough to report stats.</li></ul>
+  </figcaption>
+</figure>
+<figure class="card" id="fig-sys-process-threads" data-fig-id="sys-process-threads">
+  <header class="card-head">
+    <div class="card-meta">
+      <span class="fig-kind">Fig. 32 · System · Threads and ports</span>
+    </div>
+    <h3>Threads, sockets and ports — who is running where</h3>
+    <p class="card-sub">What the OS sees while the proxy is serving: one process, threads or event loops, and two distinct TCP legs per client.</p>
+  </header>
+  <div class="figure-stage">
+    <div class="canvas atlas-host" data-fig="sys-process-threads" data-script="figs/sys-process-threads.js" aria-label="Threads, sockets and ports — who is running where">
+      <div class="fig-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <span class="pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+    <button class="zoom-btn" type="button" aria-label="Expand diagram" title="Expand diagram">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+    </button>
+  </div>
+  <figcaption class="card-notes">
+    <span class="notes-label">What to notice</span>
+    <ul><li>ProxyCore uses 2 threads per active client (handler + second relay) on top of main; EpollCore replaces them with 1..N event-loop threads.</li><li>Backend processes are separate address spaces; the proxy reaches them over real loopback TCP sockets, not function calls.</li><li>Each connection has a client-side fd pair (accepted client_fd ↔ client's socket) and a backend-side fd pair (proxy backend_fd ↔ backend's accepted socket).</li><li>HealthChecker opens and closes its own short-lived sockets on the same backend ports, separate from proxied sessions.</li><li>With -e -w N (N &gt; 1), main starts N pinned EpollCore worker threads and joins them; -e alone runs one EpollCore on main. No per-connection threads.</li></ul>
+  </figcaption>
+</figure>
+</section>
+
+<section class="chapter" id="ch-benchmarks" data-accent="green">
+  <header class="chapter-head">
+    <div class="chapter-kicker">Chapter 06 · Benchmarks</div>
+    <h2>Measured behaviour</h2>
+    <p class="chapter-intro">Results from reproducible benchmark runs live here: throughput, tail latency, and failover recovery. The cards below are placeholders until measurements are added.</p>
+  </header>
+
+  <div class="bench-grid" id="benchmarks">
+    <article class="bench-card" data-placeholder="true">
+      <div class="bench-label">Throughput</div>
+      <div class="bench-value">—<span>req/s</span></div>
+      <p>Sustained requests per second across worker counts and connection modes.</p>
+    </article>
+    <article class="bench-card" data-placeholder="true">
+      <div class="bench-label">Latency</div>
+      <div class="bench-value">—<span>p50 / p99 ms</span></div>
+      <p>Connection setup and request round-trip latency under increasing concurrency.</p>
+    </article>
+    <article class="bench-card" data-placeholder="true">
+      <div class="bench-label">Failover recovery</div>
+      <div class="bench-value">—<span>ms</span></div>
+      <p>Time to connect to the next healthy backend after an upstream failure.</p>
+    </article>
+  </div>
+  <article class="bench-chart" data-placeholder="true">
+    <header class="bench-chart-head">
+      <span class="fig-kind">Placeholder</span>
+      <h3>Benchmark charts</h3>
+      <p>Reserved for plots, tables, or benchmark diagrams. Replace this placeholder with measured results when available.</p>
+    </header>
+    <div class="bench-plot" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  </article>
+</section>
+
+    <footer class="doc-footer">
+      <div><strong>How this page is built.</strong> Mermaid sources live in <code>docs/diagrams/src/*.mmd</code>; <code>docs/diagrams/build.py</code> renders light and dark SVGs and writes per-figure chunks under <code>docs/diagrams/figs/</code> that this page loads on demand. Rebuild with <code>python3 docs/diagrams/build.py</code>.</div>
+      <div>TCP load balancer · diagram atlas</div>
+    </footer>
+  </main>
+</div>
+
+<div class="lightbox" id="lightbox" aria-hidden="true">
+  <div class="lightbox-panel" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+    <header class="lightbox-bar">
+      <div class="lightbox-heading">
+        <span class="lightbox-kicker">Diagram view</span>
+        <strong id="lightbox-title"></strong>
+      </div>
+      <span class="pin-badge lb-pin-badge" hidden>Pinned · release Ctrl/Shift</span>
+      <div class="lightbox-tools">
+        <button class="lb-btn" id="lb-zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <button class="lb-btn lb-zoom-display" id="lb-zoom-level" type="button" aria-label="Reset zoom to 100%" title="Zoom to 100%">100%</button>
+        <button class="lb-btn" id="lb-zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button class="lb-btn" id="lb-fit" type="button" aria-label="Fit diagram to window" title="Fit to window (0)">Fit</button>
+        <button class="lb-close" id="lb-close" type="button" aria-label="Close diagram view" title="Close (Esc)">×</button>
+      </div>
+    </header>
+    <div class="lightbox-viewport" id="lightbox-viewport">
+      <div class="lightbox-canvas atlas-host" id="lightbox-canvas"></div>
+      <span class="lb-pan-hint">Drag to pan · Scroll to zoom · Double-click to toggle</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const root = document.documentElement;
+  const FIG_DATA = () => (window.__ATLAS_FIGS__ = window.__ATLAS_FIGS__ || {});
+  const themeName = () => root.dataset.theme === 'dark' ? 'dark' : 'light';
+  const hosts = Array.from(document.querySelectorAll('.atlas-host[data-script]'));
+  const lightbox = document.getElementById('lightbox');
+  const lbCanvas = document.getElementById('lightbox-canvas');
+  const lbViewport = document.getElementById('lightbox-viewport');
+  const lbClose = lightbox ? lightbox.querySelector('.lb-close') : null;
+  const lbTitle = document.getElementById('lightbox-title');
+  const lbZoomLevel = document.getElementById('lb-zoom-level');
+  const lbZoomIn = document.getElementById('lb-zoom-in');
+  const lbZoomOut = document.getElementById('lb-zoom-out');
+  const lbFitButton = document.getElementById('lb-fit');
+  const chunkPromises = new Map();
+  const LB_MIN_SCALE = 0.1;
+  const LB_MAX_SCALE = 8;
+  let activeFigId = null;
+  let printPrepared = false;
+  let preMounted = new Map();
+  let printBusy = false;
+  let loadObserver = null;
+  let modHeld = false;
+  let lbView = {scale: 1, x: 0, y: 0, fitScale: 1, userAdjusted: false};
+  let lbDrag = null;
+  let lbPinch = null;
+  let lbGesture = null;
+  let lbLastTap = null;
+  const lbPointers = new Map();
+
+  // ---- lazy chunk loading + inline SVG mounting ----
+  function ensureChunk(host) {
+    const fid = host.dataset.fig;
+    const existing = FIG_DATA()[fid];
+    if (existing) return Promise.resolve(existing);
+    if (chunkPromises.has(fid)) return chunkPromises.get(fid);
+    const p = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = host.dataset.script;
+      script.async = true;
+      script.charset = 'utf-8';
+      script.onload = () => {
+        const data = FIG_DATA()[fid];
+        if (data) resolve(data);
+        else reject(new Error('Figure chunk missing data: ' + fid));
+      };
+      script.onerror = () => reject(new Error('Failed to load ' + host.dataset.script));
+      document.head.appendChild(script);
+    });
+    chunkPromises.set(fid, p);
+    p.catch(() => { chunkPromises.delete(fid); });
+    return p;
+  }
+
+  function showLoadError(host, err) {
+    if (window.console && console.error) console.error(err);
+    host.innerHTML = '<div class="load-error">Diagram unavailable. Rebuild with <code>python3 docs/diagrams/build.py</code>.</div>';
+    host.classList.remove('mounted');
+    host.classList.add('load-failed');
+  }
+
+  function mountVariant(host, variant, preserveState) {
+    const fid = host.dataset.fig;
+    const data = FIG_DATA()[fid];
+    if (!data) return false;
+    if (preserveState !== true) {
+      host._hoverKey = null;
+      host._pinKey = null;
+    }
+    host.innerHTML = variant === 'dark' ? data.dark : data.light;
+    host.classList.remove('load-failed');
+    host.classList.add('mounted');
+    host.dataset.variant = variant;
+    renderHighlight(host);
+    return true;
+  }
+
+  function unmountHost(host) {
+    if (!host.classList.contains('mounted') && !host.classList.contains('load-failed')) return;
+    host.innerHTML = host._skeleton || '';
+    host.classList.remove('mounted', 'load-failed');
+    host._hoverKey = null;
+    host._pinKey = null;
+    host._activeKey = null;
+    delete host.dataset.variant;
+    syncPinBadge(host);
+  }
+
+  function loadAndMount(host) {
+    if (host.classList.contains('mounted') || host.dataset.loading === '1') return Promise.resolve();
+    host.dataset.loading = '1';
+    return ensureChunk(host).then(() => {
+      delete host.dataset.loading;
+      if (!host.classList.contains('mounted')) {
+        mountVariant(host, printPrepared ? 'light' : themeName(), false);
+      }
+    }).catch(err => {
+      delete host.dataset.loading;
+      showLoadError(host, err);
+    });
+  }
+
+  function preloadAllChunks() {
+    return Promise.all(hosts.map(host => ensureChunk(host).catch(() => null)));
+  }
+
+  function schedulePreload() {
+    const run = () => { preloadAllChunks(); };
+    if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 2500 });
+    else setTimeout(run, 900);
+  }
+
+  // ---- edge highlighting + pin behaviour ----
+  function syncPinBadge(host) {
+    const pinned = !!host._pinKey;
+    const stage = host.closest ? host.closest('.figure-stage') : null;
+    const badge = stage
+      ? stage.querySelector('.pin-badge')
+      : (host.closest && host.closest('.lightbox') ? host.closest('.lightbox').querySelector('.lb-pin-badge') : null);
+    if (badge) badge.hidden = !pinned;
+  }
+
+  function clearHighlightClasses(host) {
+    const svg = host.querySelector('svg');
+    if (!svg) return;
+    svg.querySelectorAll('.atlas-out,.atlas-in,.atlas-active,.atlas-connected,.atlas-dim').forEach(el => {
+      el.classList.remove('atlas-out', 'atlas-in', 'atlas-active', 'atlas-connected', 'atlas-dim');
+    });
+  }
+
+  function applyHighlight(host, key) {
+    clearHighlightClasses(host);
+    if (!key) {
+      host.classList.remove('atlas-hovering');
+      host._activeKey = null;
+      return;
+    }
+    const svg = host.querySelector('svg');
+    if (!svg) return;
+    const connected = new Set([key]);
+    svg.querySelectorAll('.atlas-edge').forEach(edge => {
+      const from = edge.getAttribute('data-atlas-from');
+      const to = edge.getAttribute('data-atlas-to');
+      if (from === key) {
+        edge.classList.add('atlas-out');
+        if (to) connected.add(to);
+      }
+      if (to === key) {
+        edge.classList.add('atlas-in');
+        if (from) connected.add(from);
+      }
+    });
+    svg.querySelectorAll('[data-atlas-node]').forEach(node => {
+      const k = node.getAttribute('data-atlas-node');
+      if (k === key) node.classList.add('atlas-active');
+      else if (connected.has(k)) node.classList.add('atlas-connected');
+      else if (!node.hasAttribute('data-atlas-cluster')) node.classList.add('atlas-dim');
+    });
+    host.classList.add('atlas-hovering');
+    host._activeKey = key;
+  }
+
+  function renderHighlight(host) {
+    const key = host._pinKey || host._hoverKey || null;
+    applyHighlight(host, key);
+    syncPinBadge(host);
+  }
+
+  function updateHostHover(host, key) {
+    if (host._hoverKey === key) return;
+    host._hoverKey = key;
+    if (!host._pinKey) renderHighlight(host);
+  }
+
+  function bindHost(host, options) {
+    if (host._atlasBound) return;
+    host._atlasBound = true;
+    host._clickToZoom = !options || options.clickToZoom !== false;
+    host._hoverKey = null;
+    host._pinKey = null;
+    host._activeKey = null;
+    host._suppressHover = false;
+    if (!host._skeleton) host._skeleton = host.innerHTML;
+
+    host.addEventListener('pointerover', e => {
+      if (host._suppressHover) return;
+      const node = e.target && e.target.closest ? e.target.closest('[data-atlas-node]') : null;
+      const key = node && host.contains(node) ? node.getAttribute('data-atlas-node') : null;
+      updateHostHover(host, key);
+    });
+
+    host.addEventListener('pointerleave', () => {
+      updateHostHover(host, null);
+    });
+
+    if (host._clickToZoom) {
+      host.addEventListener('click', e => {
+        if (e.ctrlKey || e.shiftKey) return;
+        if (host.classList.contains('mounted')) openLightbox(host);
+      });
+    }
+  }
+
+  function clearPins() {
+    hosts.forEach(host => {
+      if (host._pinKey) {
+        host._pinKey = null;
+        renderHighlight(host);
+      }
+    });
+    if (lbCanvas && lbCanvas._pinKey) {
+      lbCanvas._pinKey = null;
+      renderHighlight(lbCanvas);
+    }
+  }
+
+  function pinCurrentHover() {
+    const all = lbCanvas ? hosts.concat(lbCanvas) : hosts;
+    all.forEach(host => {
+      if (host._hoverKey && !host._pinKey) {
+        host._pinKey = host._hoverKey;
+        renderHighlight(host);
+      }
+    });
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Control' && e.key !== 'Shift') return;
+    if (modHeld) return;
+    modHeld = true;
+    pinCurrentHover();
+  });
+
+  document.addEventListener('keyup', e => {
+    if (e.key !== 'Control' && e.key !== 'Shift') return;
+    if (!e.ctrlKey && !e.shiftKey) {
+      modHeld = false;
+      clearPins();
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    modHeld = false;
+    hosts.forEach(host => {
+      if (host._hoverKey !== null || host._pinKey) {
+        host._hoverKey = null;
+        host._pinKey = null;
+        renderHighlight(host);
+      }
+    });
+    if (lbCanvas && (lbCanvas._hoverKey !== null || lbCanvas._pinKey)) {
+      lbCanvas._hoverKey = null;
+      lbCanvas._pinKey = null;
+      renderHighlight(lbCanvas);
+    }
+  });
+
+  // ---- lightbox ----
+  function lightboxMarkup(fid, variant) {
+    const data = FIG_DATA()[fid];
+    if (!data) return '';
+    const raw = variant === 'dark' ? data.dark : data.light;
+    return raw.split('svg-' + fid).join('svg-lb-' + fid);
+  }
+
+  function svgNaturalSize(svg) {
+    const vb = svg && svg.viewBox && svg.viewBox.baseVal;
+    const w = parseFloat(svg && svg.getAttribute('width')) || (vb && vb.width) || (svg && svg.getBoundingClientRect().width) || 1;
+    const h = parseFloat(svg && svg.getAttribute('height')) || (vb && vb.height) || (svg && svg.getBoundingClientRect().height) || 1;
+    return {w: Math.max(1, w), h: Math.max(1, h)};
+  }
+
+  function lbApplyTransform() {
+    lbCanvas.style.transform = 'translate(' + lbView.x.toFixed(2) + 'px, ' + lbView.y.toFixed(2) + 'px) scale(' + lbView.scale.toFixed(4) + ')';
+    if (lbZoomLevel) lbZoomLevel.textContent = Math.round(lbView.scale * 100) + '%';
+    if (lbZoomOut) lbZoomOut.disabled = lbView.scale <= LB_MIN_SCALE + 0.001;
+    if (lbZoomIn) lbZoomIn.disabled = lbView.scale >= LB_MAX_SCALE - 0.001;
+  }
+
+  function lbFitView() {
+    if (!lbCanvas.classList.contains('mounted') || !lbViewport) return;
+    const svg = lbCanvas.querySelector('svg');
+    if (!svg) return;
+    const vw = lbViewport.clientWidth, vh = lbViewport.clientHeight;
+    if (!vw || !vh) return;
+    const {w, h} = svgNaturalSize(svg);
+    const pad = Math.max(18, Math.min(vw, vh) * 0.045);
+    const raw = Math.min((vw - pad * 2) / w, (vh - pad * 2) / h);
+    const fit = Math.min(2.2, Math.max(LB_MIN_SCALE, raw));
+    lbView.fitScale = fit;
+    lbView.scale = fit;
+    lbView.x = (vw - w * fit) / 2;
+    lbView.y = (vh - h * fit) / 2;
+    lbView.userAdjusted = false;
+    lbApplyTransform();
+  }
+
+  function lbSetScale(nextScale, cx, cy) {
+    if (!lbCanvas.classList.contains('mounted') || !lbViewport) return;
+    const prev = lbView.scale;
+    const next = Math.min(LB_MAX_SCALE, Math.max(LB_MIN_SCALE, nextScale));
+    if (Math.abs(next - prev) < 0.0001) return;
+    const px = cx == null ? lbViewport.clientWidth / 2 : cx;
+    const py = cy == null ? lbViewport.clientHeight / 2 : cy;
+    const contentX = (px - lbView.x) / prev;
+    const contentY = (py - lbView.y) / prev;
+    lbView.scale = next;
+    lbView.x = px - contentX * next;
+    lbView.y = py - contentY * next;
+    lbView.userAdjusted = true;
+    lbApplyTransform();
+  }
+
+  function lbToggleZoomAt(clientX, clientY) {
+    if (!lbCanvas.classList.contains('mounted') || !lbViewport) return;
+    const rect = lbViewport.getBoundingClientRect();
+    if (lbView.scale > lbView.fitScale * 1.05) {
+      lbFitView();
+    } else {
+      lbSetScale(Math.max(1, lbView.fitScale * 1.9), clientX - rect.left, clientY - rect.top);
+    }
+  }
+
+  function mountLightboxVariant(variant, preserveState) {
+    if (!activeFigId) return;
+    const data = FIG_DATA()[activeFigId];
+    if (!data) return;
+    if (preserveState !== true) {
+      lbCanvas._hoverKey = null;
+      lbCanvas._pinKey = null;
+    }
+    lbCanvas.innerHTML = lightboxMarkup(activeFigId, variant);
+    lbCanvas.dataset.variant = variant;
+    lbCanvas.classList.add('mounted');
+    renderHighlight(lbCanvas);
+    if (preserveState !== true) {
+      lbView.userAdjusted = false;
+      lbFitView();
+      requestAnimationFrame(() => {
+        if (activeFigId && lightbox.classList.contains('open') && !lbView.userAdjusted) lbFitView();
+      });
+    }
+  }
+
+  function openLightbox(host) {
+    const fid = host.dataset.fig;
+    if (!fid || !FIG_DATA()[fid] || !host.classList.contains('mounted')) return;
+    activeFigId = fid;
+    lbCanvas.dataset.fig = fid;
+    if (lbTitle) {
+      const card = host.closest ? host.closest('figure.card') : null;
+      const heading = card ? card.querySelector('h3') : null;
+      lbTitle.textContent = (heading && heading.textContent) || host.getAttribute('aria-label') || fid;
+    }
+    lbView = {scale: 1, x: 0, y: 0, fitScale: 1, userAdjusted: false};
+    lbGesture = null;
+    lbLastTap = null;
+    document.body.style.overflow = 'hidden';
+    lightbox.classList.add('open');
+    lightbox.setAttribute('aria-hidden', 'false');
+    mountLightboxVariant(themeName(), false);
+    if (lbClose) lbClose.focus({preventScroll: true});
+  }
+
+  function closeLightbox() {
+    if (!lightbox.classList.contains('open')) return;
+    activeFigId = null;
+    lbCanvas.innerHTML = '';
+    lbCanvas.classList.remove('mounted');
+    lbCanvas.style.transform = '';
+    lbCanvas._hoverKey = null;
+    lbCanvas._pinKey = null;
+    lbCanvas._activeKey = null;
+    lbCanvas._suppressHover = false;
+    delete lbCanvas.dataset.variant;
+    lbPointers.clear();
+    lbDrag = null;
+    lbPinch = null;
+    lbGesture = null;
+    lbLastTap = null;
+    if (lbViewport) lbViewport.classList.remove('panning');
+    lightbox.classList.remove('open');
+    lightbox.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    const lbBadge = lightbox.querySelector('.lb-pin-badge');
+    if (lbBadge) lbBadge.hidden = true;
+    if (lbZoomLevel) lbZoomLevel.textContent = '100%';
+  }
+
+  function lbContentHover(clientX, clientY) {
+    if (!lbCanvas.classList.contains('mounted')) return;
+    const el = document.elementFromPoint(clientX, clientY);
+    const node = el && el.closest ? el.closest('[data-atlas-node]') : null;
+    const key = node && lbCanvas.contains(node) ? node.getAttribute('data-atlas-node') : null;
+    updateHostHover(lbCanvas, key);
+  }
+
+  if (lbCanvas) bindHost(lbCanvas, { clickToZoom: false });
+  if (lbClose) lbClose.addEventListener('click', closeLightbox);
+  if (lbZoomIn) lbZoomIn.addEventListener('click', () => lbSetScale(lbView.scale * 1.25));
+  if (lbZoomOut) lbZoomOut.addEventListener('click', () => lbSetScale(lbView.scale / 1.25));
+  if (lbZoomLevel) lbZoomLevel.addEventListener('click', () => lbSetScale(1));
+  if (lbFitButton) lbFitButton.addEventListener('click', lbFitView);
+  if (lightbox) {
+    lightbox.addEventListener('click', e => {
+      if (e.target === lightbox) closeLightbox();
+    });
+  }
+
+  if (lbViewport) {
+    lbViewport.addEventListener('wheel', e => {
+      if (!lbCanvas.classList.contains('mounted')) return;
+      e.preventDefault();
+      const rect = lbViewport.getBoundingClientRect();
+      const unit = e.deltaMode === 1 ? 0.05 : e.deltaMode === 2 ? 0.5 : 0.0016;
+      const factor = Math.max(0.5, Math.min(2, Math.exp(-e.deltaY * unit)));
+      lbSetScale(lbView.scale * factor, e.clientX - rect.left, e.clientY - rect.top);
+    }, {passive: false});
+
+    lbViewport.addEventListener('pointerdown', e => {
+      if (!lbCanvas.classList.contains('mounted')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { lbViewport.setPointerCapture(e.pointerId); } catch (err) {}
+      if (lbPointers.size === 0) {
+        lbGesture = {single: true, moved: false, startX: e.clientX, startY: e.clientY};
+      } else {
+        if (lbGesture) {
+          lbGesture.single = false;
+          lbGesture.moved = true;
+        }
+        lbLastTap = null;
+      }
+      lbPointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      lbCanvas._suppressHover = true;
+      lbViewport.classList.add('panning');
+      updateHostHover(lbCanvas, null);
+      if (lbPointers.size === 1) {
+        lbDrag = {id: e.pointerId, x: e.clientX, y: e.clientY, origX: lbView.x, origY: lbView.y};
+        lbPinch = null;
+      } else if (lbPointers.size === 2) {
+        if (lbGesture) {
+          lbGesture.single = false;
+          lbGesture.moved = true;
+        }
+        const pts = Array.from(lbPointers.values());
+        const a = pts[0], b = pts[1];
+        const rect = lbViewport.getBoundingClientRect();
+        const mid = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+        lbPinch = {
+          dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+          scale: lbView.scale,
+          origX: lbView.x,
+          origY: lbView.y,
+          midX: mid.x - rect.left,
+          midY: mid.y - rect.top,
+        };
+        lbDrag = null;
+      }
+    });
+
+    const endLbPointer = e => {
+      if (!lbPointers.has(e.pointerId)) return;
+      lbPointers.delete(e.pointerId);
+      try { lbViewport.releasePointerCapture(e.pointerId); } catch (err) {}
+      const tap = (lbPointers.size === 0 && e.type === 'pointerup' && lbGesture && lbGesture.single && !lbGesture.moved)
+        ? {x: e.clientX, y: e.clientY, t: performance.now()} : null;
+      if (lbPointers.size === 0) {
+        lbDrag = null;
+        lbPinch = null;
+        lbGesture = null;
+        lbViewport.classList.remove('panning');
+        lbCanvas._suppressHover = false;
+        if (e.type !== 'pointercancel' && e.clientX >= 0 && e.clientY >= 0 &&
+            e.clientX <= window.innerWidth && e.clientY <= window.innerHeight) {
+          lbContentHover(e.clientX, e.clientY);
+        }
+        if (tap) {
+          if (lbLastTap && tap.t - lbLastTap.t <= 320 &&
+              Math.hypot(tap.x - lbLastTap.x, tap.y - lbLastTap.y) <= 12) {
+            lbLastTap = null;
+            lbToggleZoomAt(tap.x, tap.y);
+          } else {
+            lbLastTap = tap;
+          }
+        }
+      } else if (lbPointers.size === 1) {
+        const entry = Array.from(lbPointers.entries())[0];
+        lbDrag = {id: entry[0], x: entry[1].x, y: entry[1].y, origX: lbView.x, origY: lbView.y};
+        lbPinch = null;
+      }
+    };
+    lbViewport.addEventListener('pointerup', endLbPointer);
+    lbViewport.addEventListener('pointercancel', endLbPointer);
+    lbViewport.addEventListener('lostpointercapture', endLbPointer);
+
+    lbViewport.addEventListener('pointermove', e => {
+      if (!lbPointers.has(e.pointerId)) return;
+      lbPointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (lbPointers.size === 2 && lbPinch) {
+        if (lbGesture) {
+          lbGesture.single = false;
+          lbGesture.moved = true;
+        }
+        lbLastTap = null;
+        const pts = Array.from(lbPointers.values());
+        const a = pts[0], b = pts[1];
+        const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+        const rect = lbViewport.getBoundingClientRect();
+        const mid = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+        const next = Math.min(LB_MAX_SCALE, Math.max(LB_MIN_SCALE, lbPinch.scale * dist / lbPinch.dist));
+        const contentX = (lbPinch.midX - lbPinch.origX) / lbPinch.scale;
+        const contentY = (lbPinch.midY - lbPinch.origY) / lbPinch.scale;
+        lbView.scale = next;
+        lbView.x = (mid.x - rect.left) - contentX * next;
+        lbView.y = (mid.y - rect.top) - contentY * next;
+        lbView.userAdjusted = true;
+        lbApplyTransform();
+      } else if (lbPointers.size === 1 && lbDrag && lbDrag.id === e.pointerId) {
+        const dx = e.clientX - lbDrag.x, dy = e.clientY - lbDrag.y;
+        if (!dx && !dy) return;
+        if (lbGesture && (Math.abs(e.clientX - lbGesture.startX) > 4 || Math.abs(e.clientY - lbGesture.startY) > 4)) {
+          lbGesture.moved = true;
+          lbLastTap = null;
+        }
+        lbView.x = lbDrag.origX + dx;
+        lbView.y = lbDrag.origY + dy;
+        lbView.userAdjusted = true;
+        lbApplyTransform();
+      }
+    });
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeLightbox();
+      return;
+    }
+    if (!lightbox || !lightbox.classList.contains('open')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      lbSetScale(lbView.scale * 1.25);
+    } else if (e.key === '-' || e.key === '_') {
+      e.preventDefault();
+      lbSetScale(lbView.scale / 1.25);
+    } else if (e.key === '0') {
+      e.preventDefault();
+      lbFitView();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (activeFigId && lightbox && lightbox.classList.contains('open') && !lbView.userAdjusted) lbFitView();
+  });
+
+  // ---- host setup + lazy mount ----
+  hosts.forEach(host => {
+    bindHost(host, { clickToZoom: true });
+    const stage = host.closest ? host.closest('.figure-stage') : null;
+    const btn = stage ? stage.querySelector('.zoom-btn') : null;
+    if (btn) {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (host.classList.contains('mounted')) openLightbox(host);
+      });
+    }
+  });
+
+  if (!('IntersectionObserver' in window)) {
+    hosts.forEach(host => loadAndMount(host));
+  } else {
+    loadObserver = new IntersectionObserver(entries => {
+      entries.forEach(en => {
+        if (!en.isIntersecting) return;
+        loadObserver.unobserve(en.target);
+        loadAndMount(en.target);
+      });
+    }, { rootMargin: '900px 0px' });
+    hosts.forEach(host => loadObserver.observe(host));
+  }
+
+  if (document.readyState === 'complete') schedulePreload();
+  else window.addEventListener('load', () => setTimeout(schedulePreload, 300));
+
+  // ---- theme ----
+  const toggle = document.getElementById('theme-toggle');
+  const storedTheme = () => { try { return localStorage.getItem('atlas-theme'); } catch (e) { return null; } };
+  function applyTheme(theme) {
+    root.dataset.theme = theme;
+    if (toggle) {
+      const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+      toggle.setAttribute('aria-label', label);
+      toggle.setAttribute('title', label);
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+    }
+    hosts.forEach(host => {
+      if (host.classList.contains('mounted') && FIG_DATA()[host.dataset.fig]) {
+        mountVariant(host, theme, true);
+      }
+    });
+    if (activeFigId && lightbox && lightbox.classList.contains('open')) {
+      mountLightboxVariant(theme, true);
+    }
+  }
+  if (toggle) {
+    applyTheme(themeName());
+    toggle.addEventListener('click', () => {
+      const next = themeName() === 'dark' ? 'light' : 'dark';
+      try { localStorage.setItem('atlas-theme', next); } catch (e) {}
+      applyTheme(next);
+    });
+  }
+  const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  const onSystemChange = e => { if (!storedTheme()) applyTheme(e.matches ? 'dark' : 'light'); };
+  if (media) {
+    if (media.addEventListener) media.addEventListener('change', onSystemChange);
+    else if (media.addListener) media.addListener(onSystemChange);
+  }
+
+  // ---- print / save PDF ----
+  const printBtn = document.getElementById('print-btn');
+  const printLabel = printBtn ? printBtn.querySelector('span') : null;
+  const printDefaultLabel = printLabel ? printLabel.textContent : '';
+
+  function preparePrintSync() {
+    if (printPrepared) return;
+    printPrepared = true;
+    preMounted = new Map();
+    hosts.forEach(host => {
+      preMounted.set(host, host.classList.contains('mounted'));
+      if (FIG_DATA()[host.dataset.fig]) {
+        mountVariant(host, 'light', false);
+      }
+    });
+  }
+
+  function restoreAfterPrint() {
+    if (!printPrepared) return;
+    printPrepared = false;
+    const theme = themeName();
+    hosts.forEach(host => {
+      const wasMounted = preMounted.has(host) ? preMounted.get(host) : host.classList.contains('mounted');
+      host._hoverKey = null;
+      host._pinKey = null;
+      if (wasMounted && FIG_DATA()[host.dataset.fig]) {
+        mountVariant(host, theme, false);
+      } else if (!wasMounted) {
+        unmountHost(host);
+        if (loadObserver) loadObserver.observe(host);
+      }
+    });
+    preMounted = new Map();
+  }
+
+  async function printAtlas() {
+    if (printBusy) return;
+    printBusy = true;
+    if (printBtn) printBtn.disabled = true;
+    if (printLabel) printLabel.textContent = 'Preparing print…';
+    try {
+      await preloadAllChunks();
+      preparePrintSync();
+      window.print();
+    } finally {
+      restoreAfterPrint();
+      printBusy = false;
+      if (printBtn) printBtn.disabled = false;
+      if (printLabel) printLabel.textContent = printDefaultLabel;
+    }
+  }
+
+  if (printBtn) printBtn.addEventListener('click', printAtlas);
+  window.addEventListener('beforeprint', preparePrintSync);
+  window.addEventListener('afterprint', restoreAfterPrint);
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      printAtlas();
+    }
+  });
+
+  // ---- scrollspy ----
+  const links = Array.from(document.querySelectorAll('.nav-fig'));
+  const map = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting) {
+        links.forEach(l => l.classList.remove('active'));
+        const a = map.get(en.target.id);
+        if (a) a.classList.add('active');
+      }
+    });
+  }, { rootMargin: '-15% 0px -70% 0px' });
+  document.querySelectorAll('figure.card').forEach(f => obs.observe(f));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+%% chapter: components
+%% label: Component · Polymorphism
+%% title: LbAlgorithm — one interface, three strategies, one shared object
+%% subtitle: The call site holds only a base pointer; the vtable picks the concrete selection function at runtime.
+%% notice: Every concrete class lives behind a shared_ptr&lt;LbAlgorithm&gt;; make_shared allocates the derived object and the upcast to base adds no second allocation.
+%% notice: Static type = LbAlgorithm* (what the compiler sees); dynamic type = whichever derived class was constructed at startup.
+%% notice: Each subclass keeps its own private state — an atomic counter, a mutex, or a fixed ring — and a virtual destructor lets shared_ptr destroy it safely.
+%% notice: In -e -w N, every worker copies the same shared_ptr, so round-robin tickets and least-connection locking stay process-wide, not per worker.
+flowchart TB
+  subgraph BASE["abstract base — LbAlgorithm (src/lb_algorithms/lb_algorithms.h)"]
+    I["virtual ~LbAlgorithm() = default<br/>virtual Backend *select_backend(<br/>  vector&lt;Backend&gt;&amp; backends,<br/>  const string&amp; client_ip) = 0"]
+  end
+
+  subgraph IMPL["three concrete strategies"]
+    RR["RoundRobin<br/>- counter : atomic&lt;unsigned int&gt;"]
+    LC["LeastConnections<br/>- mtx : std::mutex"]
+    CH["ConsistentHashing<br/>- virtual_nodes : int (100)<br/>- hash_ring : map&lt;size_t, size_t&gt;"]
+  end
+
+  RR -->|"override"| I
+  LC -->|"override"| I
+  CH -->|"override"| I
+
+  subgraph MEM["one object of one concrete type"]
+    OBJ["shared_ptr&lt;LbAlgorithm&gt; algo<br/>vptr ──► vtable[select_backend] ──► e.g. LeastConnections::select_backend<br/>data members of that chosen type"]
+  end
+
+  FACT["main.cpp factory if/else chain<br/>chooses exactly one branch once"] --> MEM
+  MEM --> CALL["ProxyCore accept loop / EpollCore handler:<br/>algo-&gt;select_backend(backends, client_ip)<br/>one indirect call on vtable slot"]
+  CALL --> LIST["returned Backend* into the shared pool<br/>(or nullptr → caller closes client)"]
+
+  classDef base fill:#FEF3C7,stroke:#B45309,stroke-width:2px,color:#431407;
+  classDef impl fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef mem fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef invoke fill:#F8FAFC,stroke:#64748B,color:#334155;
+  class I base;
+  class RR,LC,CH impl;
+  class OBJ,FACT mem;
+  class CALL,LIST invoke;

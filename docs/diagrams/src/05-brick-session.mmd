@@ -1,0 +1,36 @@
+%% chapter: bricks
+%% label: Brick · Session
+%% title: Session — one connection, both fds
+%% subtitle: The event-loop state machine's memory: two directions, two fd masks, and connect/failover bookkeeping.
+%% notice: Direction fields: client_read_closed + c2b_buffer, and backend_read_closed + b2c_buffer.
+%% notice: sessions maps BOTH fds to the same shared_ptr&lt;Session&gt; — a readiness event gives you only an fd.
+%% notice: pending_connects holds only sessions, because the 250 ms sweep must find connecting sessions and the backend fd changes on retry.
+%% notice: shared_ptr keeps the session alive if a handler calls close_session() and erases both map entries mid-call.
+flowchart TB
+  subgraph MAP["sessions — lookup by fd"]
+    direction LR
+    CF["client fd key"] --> SM["unordered_map&lt;int, shared_ptr&lt;Session&gt;&gt;<br/>two entries point at the same Session"]
+    BF["backend fd key"] --> SM
+  end
+
+  SM -->|"both keys own one shared_ptr"| OBJ["shared_ptr&lt;Session&gt; — heap object"]
+
+  subgraph S["Session fields"]
+    direction TB
+    D1["Direction client → backend<br/>client_read_closed : bool<br/>c2b_buffer : unique_ptr&lt;Buffer&gt;"]
+    D2["Direction backend → client<br/>backend_read_closed : bool<br/>b2c_buffer : unique_ptr&lt;Buffer&gt;"]
+    MK["Epoll masks — cached per fd<br/>client_events : uint32_t<br/>backend_events : uint32_t"]
+    CTL["Connection control<br/>client_fd · backend_fd · client_ip · backend_node<br/>fully_closed · backend_connected<br/>failover_retries · connect_start_time"]
+    D1 ~~~ D2 ~~~ MK ~~~ CTL
+  end
+
+  OBJ --> D1
+  S -.->|"while backend connect is unresolved"| PEND["pending_connects<br/>unordered_set&lt;shared_ptr&lt;Session&gt;&gt;"]
+
+  classDef key fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef map fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef dim fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef note fill:#F8FAFC,stroke:#64748B,color:#334155;
+  class CF,BF key;
+  class SM,OBJ,PEND map;
+  class D1,D2,MK,CTL dim;

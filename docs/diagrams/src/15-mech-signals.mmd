@@ -1,0 +1,39 @@
+%% chapter: mechanisms
+%% label: Mechanism · Signals
+%% title: Signals — ignore SIGPIPE, wait on SIGUSR1
+%% subtitle: Two signal decisions keep a multithreaded proxy from dying on a closed peer or printing from an unsafe handler.
+%% notice: SIGPIPE is ignored at startup, so write-side failures surface as a normal EPIPE error inside relay/session handlers.
+%% notice: SIGUSR1 is blocked with pthread_sigmask BEFORE any thread starts, so every thread inherits the block.
+%% notice: A dedicated thread sits in sigwait and prints stats using iostreams — safe, unlike printf inside a signal handler.
+%% notice: The stats thread reads the atomic fields of every Backend through a global pointer; stats are a snapshot, not a lock.
+%% notice: No handler is installed for SIGINT/SIGTERM — there is no graceful shutdown path; the process just exits.
+flowchart TB
+  subgraph STARTUP["startup in main() — order matters"]
+    direction LR
+    IGN["std::signal(SIGPIPE, SIG_IGN)"] --> BLK["sigaddset(SIGUSR1)<br/>pthread_sigmask(SIG_BLOCK)"]
+    BLK --> GLB["global_backends = &amp;config.backends"]
+    GLB --> TH["detach stats_signal_loop thread"]
+    TH --> REST["start HealthChecker + proxy engine<br/>new threads inherit the blocked mask"]
+  end
+
+  subgraph RUNTIME["runtime — SIGUSR1"]
+    direction LR
+    SIG["operator: kill -USR1 pid"] -->|"blocked in every thread,<br/>so sigwait picks it up"| WAIT["watcher thread<br/>sigwait(&amp;set, &amp;sig)"]
+    WAIT --> PR["watcher thread prints [STATS] to std::cerr<br/>status · active_connections · selections"]
+  end
+
+  subgraph DATA["data-path effects"]
+    direction LR
+    EP["peer closed → send() fails with EPIPE<br/>instead of killing the process"] --> RD["relay marks the direction fatal and<br/>shuts down both sockets (SHUT_RDWR)"]
+    INT["accept() / recv() interrupted → EINTR<br/>loops retry; no user handler runs there"]
+  end
+
+  STARTUP ~~~ RUNTIME
+  RUNTIME ~~~ DATA
+
+  classDef boot fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef sig fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#431407;
+  classDef run fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  class IGN,BLK,GLB,TH,REST boot;
+  class SIG,WAIT sig;
+  class PR,EP,RD,INT run;

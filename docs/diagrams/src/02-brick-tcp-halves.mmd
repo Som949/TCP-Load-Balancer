@@ -1,0 +1,30 @@
+%% chapter: bricks
+%% label: Brick · TCP halves
+%% title: A TCP connection is two independent directions
+%% subtitle: The client→backend stream and the backend→client stream can finish separately; the half-close is how each side says "I am done sending".
+%% notice: recv() == 0 means the peer sent FIN (finished sending) — our own send side is still open.
+%% notice: shutdown(fd, SHUT_WR) sends FIN for one direction only; close(fd) frees the whole fd and can send RST if unread data exists.
+%% notice: The proxy turns one side's EOF into SHUT_WR on the other side, so the response can still travel back.
+flowchart TB
+  subgraph A["Direction A — request bytes: client → proxy → backend"]
+    direction LR
+    CA["Client send()"] -->|"bytes"| PA["Proxy<br/>recv() then send()"] -->|"bytes"| BA["Backend recv()"]
+  end
+
+  subgraph B["Direction B — response bytes: backend → proxy → client"]
+    direction LR
+    BB["Backend send()"] -->|"bytes"| PB["Proxy<br/>recv() then send()"] -->|"bytes"| CB["Client recv()"]
+  end
+
+  subgraph HC["Half-close timeline — client finishes sending first"]
+    direction LR
+    H1["Client calls close()<br/>or shutdown(SHUT_WR)"] -->|"FIN"| H2["Proxy recv(client_fd) == 0<br/>client_read_closed = true"]
+    H2 -->|"c2b buffer drains"| H3["Proxy shutdown(backend_fd, SHUT_WR)<br/>backend sees EOF on its read side"]
+    H3 -->|"response still flows"| H4["b2c direction stays open:<br/>backend send() → proxy → client recv()"]
+  end
+
+  A ~~~ B
+  B ~~~ HC
+
+  classDef flow fill:#FFF7ED,stroke:#C2410C,stroke-width:1.5px,color:#431407;
+  class CA,PA,BA,BB,PB,CB,H1,H2,H3,H4 flow;

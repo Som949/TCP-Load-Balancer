@@ -1,0 +1,36 @@
+%% chapter: mechanisms
+%% label: Mechanism · Relay spawn
+%% title: The threaded relay — accept, connect, spawn two relays
+%% subtitle: ProxyCore blocks on accept, connects an upstream with a bounded 250 ms wait, and gives each direction its own blocking relay thread.
+%% notice: The accept thread spawns a detached handler thread per client; accept itself never waits on DNS, connect, or relay I/O.
+%% notice: With passive failover, the handler retries up to backends.size() attempts: resolve, non-blocking connect + poll(250 ms) + SO_ERROR, mark a failed backend DOWN, then try the next.
+%% notice: active_connections.fetch_add(1) runs only after an upstream connect succeeds; a shared ConnectionTracker decrements it exactly once when both relay threads finish.
+%% notice: The handler thread runs client→backend itself and spawns one detached thread for backend→client; both share the tracker that closes both fds.
+%% notice: On the non-failover path or an exhausted pool, the client fd is closed and no active count is taken.
+flowchart TB
+  ACC["main thread accept loop<br/>accept(server_fd) returns client_fd"] --> SPAWN["spawn detached handler thread<br/>client_ip = inet_ntoa(...)"]
+  SPAWN --> ATT{"attempt < max_attempts?<br/>passive_failover ? backends.size() : 1"}
+  ATT -->|"yes"| SEL["selected = select_backend(backends, client_ip)"]
+  SEL --> SEL0{"selected != nullptr?"}
+  SEL0 -->|"no"| FAIL["close(client_fd) · return"]
+  SEL0 -->|"yes"| SOCK["socket() · set O_NONBLOCK<br/>resolve_address() if needed"]
+  SOCK --> ROK{"resolve ok?"}
+  ROK -->|"no, failover on"| MARKD["mark backend DOWN<br/>close socket · next attempt"]
+  ROK -->|"no, failover off"| FAIL
+  ROK -->|"yes"| CON["connect()<br/>if EINPROGRESS: poll(250 ms) + SO_ERROR<br/>restore blocking flags"]
+  CON --> COK{"connected?"}
+  COK -->|"no, failover on"| MARKD
+  COK -->|"no, failover off"| FAIL
+  MARKD --> ATT
+  COK -->|"yes"| INC["selected-&gt;active_connections.fetch_add(1)<br/>tracker = make_shared&lt;ConnectionTracker&gt;(selected, client_fd, backend_fd)"]
+  INC --> TWO["spawn detached relay_traffic(backend_fd, client_fd, tracker)<br/>this thread runs relay_traffic(client_fd, backend_fd, tracker)"]
+  TWO --> DONE["both relays return → tracker destructor:<br/>close(client_fd) · close(backend_fd)<br/>active_connections.fetch_sub(1)"]
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  classDef fail fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class ACC,SPAWN,SEL,SOCK,CON,TWO entry;
+  class ATT,SEL0,ROK,COK,INC step;
+  class DONE ok;
+  class FAIL,MARKD fail;

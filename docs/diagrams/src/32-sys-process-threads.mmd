@@ -1,0 +1,52 @@
+%% chapter: system
+%% label: System · Threads and ports
+%% title: Threads, sockets and ports — who is running where
+%% subtitle: What the OS sees while the proxy is serving: one process, threads or event loops, and two distinct TCP legs per client.
+%% notice: ProxyCore uses 2 threads per active client (handler + second relay) on top of main; EpollCore replaces them with 1..N event-loop threads.
+%% notice: Backend processes are separate address spaces; the proxy reaches them over real loopback TCP sockets, not function calls.
+%% notice: Each connection has a client-side fd pair (accepted client_fd ↔ client's socket) and a backend-side fd pair (proxy backend_fd ↔ backend's accepted socket).
+%% notice: HealthChecker opens and closes its own short-lived sockets on the same backend ports, separate from proxied sessions.
+%% notice: With -e -w N (N &gt; 1), main starts N pinned EpollCore worker threads and joins them; -e alone runs one EpollCore on main. No per-connection threads.
+flowchart TB
+  subgraph CLIENT["client process(es)"]
+    CP["client socket<br/>fd C"]
+  end
+
+  subgraph LB["loadbalancer process — one address space"]
+    subgraph BUILT["ProxyCore — blocking threads (default)"]
+      direction LR
+      T0["main thread<br/>accept loop on server_fd :8080"] -->|"spawns per client"| T1["handler thread<br/>client → backend relay"] -->|"spawns"| T2["relay thread<br/>backend → client relay"]
+    end
+    subgraph EP["EpollCore with -e -w N — each worker has its own listener"]
+      direction LR
+      E0["worker 0 EpollCore<br/>epoll_fd · sessions"] ~~~ E1["worker 1 EpollCore<br/>epoll_fd · sessions"] ~~~ EN["worker N-1 EpollCore<br/>epoll_fd · sessions"]
+    end
+    FD["open fds per proxied connection<br/>client_fd = leg 1 · backend_fd = leg 2"]
+    HC["HealthChecker thread<br/>opens a short-lived probe socket<br/>to each backend port, then closes it"]
+    ST["stats_signal_loop thread<br/>sigwait SIGUSR1 · prints atomics"]
+    MEM["shared memory — one copy used by everything<br/>vector&lt;Backend&gt; · algorithm object · logger"]
+  end
+
+  subgraph BACK["backend processes :9001..9003"]
+    BOCK["listening socket :9001"] -.->|"accept()"| BAC["accepted socket<br/>one per proxy connect"]
+    PROBE["probe connection<br/>accepted and closed"]
+  end
+
+  CLIENT <-->|"TCP leg 1<br/>client socket ↔ client_fd"| LB
+  LB <-->|"TCP leg 2<br/>backend_fd ↔ accepted socket"| BACK
+
+  BUILT ~~~ EP
+  EP ~~~ FD
+  FD ~~~ HC
+  HC ~~~ ST
+  ST ~~~ MEM
+
+  classDef client fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef thread fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef fd fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef epoll fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95;
+  classDef back fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  class CP,BOCK,BAC,PROBE client;
+  class T0,T1,T2,HC,ST thread;
+  class FD,MEM fd;
+  class E0,E1,EN epoll;

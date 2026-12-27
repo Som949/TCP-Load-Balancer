@@ -1,0 +1,31 @@
+%% chapter: bricks
+%% label: Brick · fd
+%% title: A socket is an fd; accept makes a new one
+%% subtitle: One TCP connection has a socket at each end. The listening socket only accepts; the accepted socket carries the bytes.
+%% notice: accept() returns a brand-new fd for the connection; the listener stays in listen() and is never used to read or write data.
+%% notice: fds are process-local integers. The same number in two processes is two different kernel sockets.
+%% notice: In the proxy one client connection becomes two fds and two TCP legs: client_fd and backend_fd.
+flowchart LR
+  cfd["client socket<br/>connected fd"]
+
+  subgraph PR["loadbalancer process"]
+    lfd["server_fd :8080<br/>listening — accept only"]
+    pcfd["client_fd<br/>accepted socket"]
+    pbfd["backend_fd<br/>connect() socket"]
+    lfd -.->|"accept()"| pcfd
+    pcfd <-->|"relay"| pbfd
+  end
+
+  blfd["backend listener :9001"]
+  bcfd["accepted socket"]
+  blfd -.->|"accept()"| bcfd
+
+  cfd <-->|"TCP leg 1"| pcfd
+  pbfd <-->|"TCP leg 2"| bcfd
+
+  classDef data fill:#FFF7ED,stroke:#C2410C,stroke-width:1.5px,color:#431407;
+  classDef listen fill:#F8FAFC,stroke:#64748B,color:#334155,stroke-dasharray:5 4;
+  classDef proc fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  class cfd,pcfd,pbfd,bcfd data;
+  class lfd,blfd listen;
+  class PR proc;

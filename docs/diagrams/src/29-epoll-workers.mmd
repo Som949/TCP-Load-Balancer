@@ -1,0 +1,44 @@
+%% chapter: epoll
+%% label: Engine · Workers
+%% title: -e -w N — N independent event loops on one port
+%% subtitle: Each worker is its own EpollCore with its own epoll instance and sessions map; SO_REUSEPORT lets every listener bind the same port.
+%% notice: main spawns N worker threads only when use_epoll and workers &gt; 1; with -w 1 or no -w it runs one EpollCore directly on the main thread.
+%% notice: The worker lambda captures config and backends by reference and copies the shared_ptr&lt;LbAlgorithm&gt; — one algorithm object, N event loops.
+%% notice: main pins worker i to CPU core i with pthread_setaffinity_np; this assumes cores 0..workers-1 actually exist.
+%% notice: No session is shared between workers: each session belongs to the worker whose listener accepted it. Sharing happens only through Backend atomics, health status, and the algorithm object.
+%% notice: SO_REUSEPORT load-balances incoming SYNs across the listening workers; there is no handoff of an existing connection to another worker.
+%% notice: Health checker and SIGUSR1 stats thread are started once in main before workers, watching the same pool vector.
+flowchart TB
+  CLIENTS["incoming client connections<br/>on :port"] --> K["kernel SO_REUSEPORT<br/>picks one listening socket"]
+
+  MAIN["main thread<br/>parse CLI · build shared_ptr&lt;LbAlgorithm&gt;<br/>start HealthChecker + stats thread<br/>workers &gt; 1: spawn + join N workers<br/>else: run one EpollCore directly"]
+
+  subgraph WORKERS["worker threads — each owns one EpollCore"]
+    direction LR
+    E0["worker 0 · pinned CPU 0<br/>EpollCore #0<br/>server_fd(SO_REUSEPORT)<br/>epoll_fd · sessions map"]
+    E1["worker 1 · pinned CPU 1<br/>EpollCore #1<br/>server_fd(SO_REUSEPORT)<br/>epoll_fd · sessions map"]
+    EN["worker N-1 · pinned CPU N-1<br/>EpollCore #(N-1)<br/>server_fd(SO_REUSEPORT)<br/>epoll_fd · sessions map"]
+  end
+
+  subgraph SHARED["shared by every worker — one copy each"]
+    direction LR
+    POOL["vector&lt;Backend&gt;&amp; backends<br/>atomic status<br/>active_connections · backend_selections"]
+    ALGO["shared_ptr&lt;LbAlgorithm&gt; algo<br/>round-robin counter<br/>least-conn mutex · fixed ring"]
+    HC["HealthChecker thread<br/>probes each backend<br/>every interval"]
+  end
+
+  K -->|"accept()"| E0
+  K --> E1
+  K --> EN
+  MAIN -->|"workers &gt; 1:<br/>spawn N pinned threads"| WORKERS
+  WORKERS -.->|"same pool, same algorithm object"| SHARED
+
+  classDef main fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef shared fill:#FEF3C7,stroke:#B45309,stroke-width:1.5px,color:#431407;
+  classDef worker fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95;
+  classDef ext fill:#F8FAFC,stroke:#64748B,color:#334155;
+  class MAIN main;
+  class POOL,ALGO,HC shared;
+  class E0,E1,EN worker;
+  class CLIENTS,K ext;
+

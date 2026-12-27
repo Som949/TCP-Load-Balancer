@@ -1,0 +1,46 @@
+%% chapter: components
+%% label: Component · Dummy backend
+%% title: dummy_backend — the event-driven test target
+%% subtitle: A non-blocking epoll responder that answers any received bytes with a fixed HTTP 200 and X-Backend-Port header, serving many test clients at once.
+%% notice: One process per backend port; startup creates a non-blocking listener, sets SO_REUSEADDR, creates the epoll instance, and registers server_fd for EPOLLIN.
+%% notice: accept() loops until EAGAIN; each client is set non-blocking and registered EPOLLIN | EPOLLRDHUP with an empty ClientState in clients.
+%% notice: The responder does not parse HTTP: n > 0 queues a fixed response, output is sent in EPOLLOUT and partial writes resume from sent; EAGAIN/EINTR return to the loop.
+%% notice: After each event the client's mask is refreshed to EPOLLIN while idle, EPOLLOUT while output remains, always with EPOLLRDHUP; EPOLLERR/HUP or a failed epoll_ctl closes it.
+%% notice: A read EOF sets read_closed; the client closes once read_closed && output.empty(). Header says keep-alive but the response ends and EOF closes; non-EOF clients stay connected for more request bytes.
+flowchart TB
+  START["main(argv): port = 9000 or stoi(argv[1])"] --> SETUP["socket + non-blocking · SO_REUSEADDR<br/>bind(INADDR_ANY, port) · listen(SOMAXCONN)<br/>epoll_create1 · ADD server_fd EPOLLIN"]
+  SETUP --> FAIL{"setup failed?"}
+  FAIL -->|"yes"| EXIT["close fds · return 1"]
+  FAIL -->|"no"| WAIT["epoll_wait(epoll_fd, events[256], -1)<br/>EINTR → retry"]
+  WAIT --> WHICH{"fd == server_fd?"}
+  WHICH -->|"yes"| ACC["accept() until EAGAIN<br/>set client non-blocking · clients.emplace<br/>ADD client EPOLLIN | EPOLLRDHUP"]
+  ACC --> WAIT
+  WHICH -->|"no — client fd"| KNOWN{"fd in clients?"}
+  KNOWN -->|"no"| WAIT
+  KNOWN -->|"yes"| ERR{"EPOLLERR or EPOLLHUP?"}
+  ERR -->|"yes"| CLOSE["close_client: DEL · close(fd) · erase"]
+  ERR -->|"no"| READ{"EPOLLIN?"}
+  READ -->|"yes — recv"| RRES{"recv result?"}
+  RRES -->|"&gt; 0"| QUEUE["queue fixed HTTP 200 response<br/>output = response · sent = 0"]
+  RRES -->|"0 — EOF"| EOF["read_closed = true"]
+  RRES -->|"&lt; 0, EAGAIN/EWOULDBLOCK/EINTR"| OUT
+  RRES -->|"&lt; 0, fatal"| CLOSE
+  READ -->|"no"| OUT
+  QUEUE --> OUT["if EPOLLOUT: send output + sent<br/>fatal → close · completed → clear output"]
+  EOF --> OUT
+  OUT --> CNT{"still open &amp;&amp; read_closed<br/>&amp;&amp; output.empty()?"}
+  CNT -->|"yes"| CLOSE
+  CNT -->|"no"| MOD["MOD client:<br/>EPOLLRDHUP | (output.empty() ? EPOLLIN : EPOLLOUT)"]
+  MOD --> WAIT
+  CLOSE --> WAIT
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef cond fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,color:#065F46;
+  classDef fail fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class START,WAIT entry;
+  class SETUP,ACC,QUEUE,MOD,OUT step;
+  class WHICH,KNOWN,ERR,READ,RRES,FAIL,CNT cond;
+  class EOF ok;
+  class CLOSE,EXIT fail;

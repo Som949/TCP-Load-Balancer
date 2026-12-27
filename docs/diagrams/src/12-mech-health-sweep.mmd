@@ -1,0 +1,34 @@
+%% chapter: mechanisms
+%% label: Mechanism · Probe sweep
+%% title: check_loop — sequential sweeps on a timer
+%% subtitle: One background thread walks every backend in order, probes each with the 2 s connect test, and remembers only changes.
+%% notice: The real period is interval + total probe time: sleep_for starts after the whole sweep finishes, not at a fixed deadline per backend.
+%% notice: One blackholed backend delays every backend after it in the list, bounded by the 2 s poll timeout each.
+%% notice: status.store and the UP/DOWN log line happen only when the status changes — otherwise a DOWN backend would log every interval forever.
+%% notice: running is std::atomic&lt;bool&gt;: a plain bool could be hoisted out of the loop by the optimizer and never see the destructor's false.
+%% notice: ~HealthChecker sets running = false and joins; sleep_for is not interruptible, so destruction can block up to interval_seconds.
+%% notice: Health checking is the only writer of status; every routing decision is a reader of the same atomic.
+flowchart TB
+  L0["check_loop() — started by HealthChecker::start()<br/>LOG_INFO thread started"] --> L1{"while (running.load())"}
+  L1 -->|"true"| L2["for each backend in backends — in config order"]
+  L2 --> L3["is_up = check_backend(backend.ip, backend.port)<br/>probe socket: connect + poll(2000 ms) + SO_ERROR"]
+  L3 --> L4["new_status = is_up ? UP : DOWN<br/>old_status = backend.status.load()"]
+  L4 --> L5{"old_status != new_status?"}
+  L5 -->|"yes"| L6["backend.status.store(new_status)<br/>LOG_INFO is now UP · LOG_WARN is now DOWN"]
+  L5 -->|"no — unchanged"| L7["no store · no log"]
+  L6 --> NEXT["next backend"]
+  L7 --> NEXT
+  NEXT --> MORE{"more backends in this sweep?"}
+  MORE -->|"yes"| L3
+  MORE -->|"no — sweep complete"| SLEEP["sleep_for(interval_seconds)"]
+  SLEEP --> L1
+  L1 -->|"false — destructor set running = false"| DONE["loop ends · destructor join() returns"]
+
+  classDef loop fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef cond fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  class L0,L2,NEXT,SLEEP loop;
+  class L1,L5,MORE cond;
+  class L3,L4,L6,L7 step;
+  class DONE ok;

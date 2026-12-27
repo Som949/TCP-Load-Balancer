@@ -1,0 +1,28 @@
+%% chapter: mechanisms
+%% label: Mechanism · Round robin
+%% title: Round robin — one atomic ticket per candidate
+%% subtitle: A shared counter spreads connections evenly across UP backends; DOWN entries simply consume their turn.
+%% notice: counter.fetch_add(1) is atomic, so worker threads never hand out the same ticket.
+%% notice: One ticket is consumed per candidate tried — the loop tries at most backends.size() entries, so an all-DOWN pool terminates with nullptr.
+%% notice: Ignoring client_ip is deliberate: routing is per TCP connection, never per HTTP request.
+%% notice: Because the counter lives on one shared algorithm object, every epoll worker advances the same sequence.
+flowchart TB
+  IN["select_backend(backends, client_ip)"] --> EMPTY{"backends.empty()?"}
+  EMPTY -->|"yes"| NULL1["return nullptr"]
+  EMPTY -->|"no"| INIT["i = 0"]
+  INIT --> TICK["index = counter.fetch_add(1) % backends.size()<br/>one atomic ticket, wraps by modulo"]
+  TICK --> UP{"backends[index].status<br/>== UP?"}
+  UP -->|"yes"| HIT["backend_selections.fetch_add(1)<br/>return &amp;backends[index]"]
+  UP -->|"no (DOWN)"| NEXT["i++"]
+  NEXT --> MORE{"i &lt; backends.size()?"}
+  MORE -->|"yes"| TICK
+  MORE -->|"no — tried every slot"| NULL2["return nullptr"]
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  classDef fail fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class IN,EMPTY,MORE entry;
+  class INIT,TICK,UP,NEXT step;
+  class HIT ok;
+  class NULL1,NULL2 fail;

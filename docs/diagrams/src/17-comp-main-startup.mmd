@@ -1,0 +1,35 @@
+%% chapter: components
+%% label: Component · Startup
+%% title: main() — wiring the process in order
+%% subtitle: One function builds every long-lived object in order; the chosen engine then runs until the process exits.
+%% notice: SIGPIPE is ignored before any socket exists; SIGUSR1 is blocked before the first thread is created so every thread inherits the mask.
+%% notice: The algorithm is chosen once at startup and stored as shared_ptr&lt;LbAlgorithm&gt;; the branch chain also owns the fallback to round robin.
+%% notice: HealthChecker starts before the engine so status is already being probed while the listener comes up; it receives the same vector&lt;Backend&gt;&amp; by reference.
+%% notice: With -e off, ProxyCore::start() runs the accept loop forever on main. With -e on, main runs one EpollCore directly (workers == 1) or spawns N pinned workers that each own an EpollCore and listener, then joins them.
+%% notice: passive_failover is passed into both core constructors so -F applies to either engine.
+flowchart TB
+  START(["main(argc, argv)"]) --> L0["LOG_INFO Starting Load Balancer..."]
+  L0 --> SP["std::signal(SIGPIPE, SIG_IGN)"]
+  SP --> PARSE["Config config = ConfigParser::parse_cli(argc, argv)<br/>defaults: :8080 · round_robin · 5 s · 127.0.0.1:9001-9003<br/>passive failover on"]
+  PARSE --> FACTORY{"config.algorithm"}
+  FACTORY -->|"least_connections"| A1["make_shared&lt;LeastConnections&gt;()"]
+  FACTORY -->|"round_robin"| A2["make_shared&lt;RoundRobin&gt;()"]
+  FACTORY -->|"consistent_hashing"| A3["make_shared&lt;ConsistentHashing&gt;(backends)<br/>builds ring from config.backends"]
+  FACTORY -->|"anything else"| A4["LOG_WARN unknown algorithm<br/>make_shared&lt;RoundRobin&gt;()"]
+  A1 --> SIG
+  A2 --> SIG
+  A3 --> SIG
+  A4 --> SIG
+
+  SIG["sigaddset(SIGUSR1) · pthread_sigmask(SIG_BLOCK)<br/>global_backends = &amp;config.backends<br/>detach stats_signal_loop thread"] --> HEALTH["HealthChecker health_checker(backends, interval)<br/>health_checker.start() → checker thread begins sweeping"]
+  HEALTH --> BRANCH{"config.use_epoll?"}
+  BRANCH -->|"no"| PC["ProxyCore proxy(port, backends, algo, passive_failover)<br/>proxy.start() — accept loop blocks main"]
+  BRANCH -->|"yes, workers == 1"| E1["EpollCore proxy(port, backends, algo, passive_failover)<br/>proxy.start() — single event loop on main"]
+  BRANCH -->|"yes, workers > 1"| EN["spawn N worker threads pinned to cores 0..N-1<br/>each creates its own EpollCore + SO_REUSEPORT listener<br/>main joins all workers"]
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  class START,FACTORY entry;
+  class PARSE,A1,A2,A3,A4,SIG,HEALTH,L0,SP step;
+  class PC,E1,EN ok;

@@ -1,0 +1,23 @@
+%% chapter: bricks
+%% label: Brick · Backend
+%% title: Backend — the shared control block
+%% subtitle: One struct per -b endpoint, held in config.backends and touched by every thread in the process.
+%% notice: HealthChecker probes each backend and stores UP / DOWN on changes; ProxyCore and EpollCore passive failover can also store DOWN after a failed connect.
+%% notice: active_connections is +1 for a live upstream session and -1 when it ends or a connecting attempt is abandoned.
+%% notice: backend_selections is a cumulative counter bumped by the algorithm that picked it; all three counters are std::atomic.
+%% notice: addr is cached after the first successful getaddrinfo under address_mutex; Backend is movable but non-copyable.
+flowchart LR
+  HC["HealthChecker thread"] -->|"status.store(UP / DOWN)<br/>only when it changes"| B
+  ALG["LbAlgorithm::select_backend()"] -->|"reads status<br/>fetches ++backend_selections on pick"| B
+  CORE["ProxyCore / EpollCore<br/>fetch_add(1) on live connect · fetch_sub(1) on close/retry<br/>passive failover: status.store(DOWN) on failed connect"] -->|"counts live upstream sessions<br/>marks failed connects DOWN"| B
+  STATS["SIGUSR1 stats thread"] -.->|"reads status + both counters"| B
+  RES["Backend::resolve_address()<br/>getaddrinfo once"] -->|"writes addr and addr_resolved<br/>under address_mutex"| B
+
+  B["struct Backend — one per configured -b endpoint<br/>ip : string · port : int<br/>addr : sockaddr_in · addr_resolved : atomic&lt;bool&gt;<br/>address_mutex : std::mutex<br/>status : atomic&lt;BackendStatus&gt; (UP / DOWN)<br/>active_connections : atomic&lt;int&gt;<br/>backend_selections : atomic&lt;int&gt;"]
+
+  classDef hub fill:#FEF3C7,stroke:#B45309,stroke-width:2px,color:#431407;
+  classDef actor fill:#EEF2FF,stroke:#4338CA,color:#1E1B4B;
+  classDef note fill:#F8FAFC,stroke:#64748B,color:#334155;
+  class B hub;
+  class HC,ALG,CORE,STATS actor;
+  class RES note;

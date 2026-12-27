@@ -1,0 +1,46 @@
+%% chapter: epoll
+%% label: Engine · Half-close
+%% title: Deferred FIN — shutdown only after queued bytes leave
+%% subtitle: A read side reaching EOF flips a flag immediately, but the FIN sent to the other peer waits until everything already read has been delivered.
+%% notice: recv == 0 and a fatal recv error are treated the same: no more bytes will ever come from that side, so its *_read_closed flag becomes true.
+%% notice: shutdown(other_fd, SHUT_WR) is skipped while the matching buffer is non-empty or the backend connect is still in flight — closing now would drop queued request bytes.
+%% notice: The other direction stays fully usable: after backend receives SHUT_WR it can still send its response, which flows through b2c_buffer back to the client.
+%% notice: EAGAIN/EWOULDBLOCK/EINTR from recv or send return without touching flags or buffers; epoll will report readiness again.
+%% notice: Session teardown needs both read sides closed and both buffers empty (check_session_done) — one FIN alone never closes the session.
+flowchart TB
+  subgraph CL["Case A — client finishes sending first"]
+    A1["handle_client_read: recv(client_fd)<br/>n == 0 (FIN) or fatal error"]
+    A1 --> A2["client_read_closed = true<br/>update_session_epoll drops client EPOLLIN"]
+    A2 --> A3{"backend_connected<br/>&amp;&amp; c2b_buffer empty?"}
+    A3 -->|"yes"| A4["shutdown(backend_fd, SHUT_WR)<br/>FIN travels to backend now"]
+    A3 -->|"no — bytes queued or still connecting"| A5["defer FIN<br/>c2b_buffer keeps EPOLLOUT on backend"]
+    A5 --> A6["handle_backend_write / connect flush drains c2b<br/>when empty and client_read_closed"]
+    A6 --> A4
+    A4 --> A7["backend still reads response back:<br/>b2c_buffer → handle_client_write"]
+  end
+
+  subgraph BL["Case B — backend finishes sending first (symmetric)"]
+    B1["handle_backend_read: recv(backend_fd)<br/>n == 0 or fatal error"]
+    B1 --> B2["backend_read_closed = true<br/>update_session_epoll drops backend EPOLLIN"]
+    B2 --> B3{"b2c_buffer empty?"}
+    B3 -->|"yes"| B4["shutdown(client_fd, SHUT_WR)"]
+    B3 -->|"no — response bytes still queued"| B5["defer FIN<br/>handle_client_write drains b2c_buffer"]
+    B5 --> B6["when b2c empty and backend_read_closed"]
+    B6 --> B4
+  end
+
+  subgraph D["Done condition"]
+    C1["check_session_done:<br/>client_read_closed &amp;&amp; backend_read_closed<br/>&amp;&amp; c2b empty &amp;&amp; b2c empty"]
+    C1 --> C2["close_session(session)"]
+  end
+
+  A7 -.-> C1
+  B4 -.-> C1
+
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef cond fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef done fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  classDef close fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D;
+  class A1,A2,A5,A6,A4,A7,B1,B2,B5,B6,B4 step;
+  class A3,B3,C1 cond;
+  class C2 close;

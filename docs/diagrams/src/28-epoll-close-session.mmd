@@ -1,0 +1,26 @@
+%% chapter: epoll
+%% label: Engine · Teardown
+%% title: close_session — the one exit door, latched
+%% subtitle: Every failure path funnels here: error, timeout, failed ctl, end of both directions. The latch makes calling it twice harmless.
+%% notice: Steps run in fixed order: latch check → erase from pending_connects → return active_connections → client fd cleanup → backend fd cleanup → fully_closed = true.
+%% notice: Each fd cleanup is remove_epoll (DEL) first, then close(), then sessions.erase(fd), then fd = -1 — never close before DEL, never -1 before erase.
+%% notice: backend_node is nulled right after fetch_sub(1), so the counter is decremented exactly once even if another path calls close_session later.
+%% notice: Buffers, read-closed flags, cached masks and failover_retries are not reset: the Session is destroyed when the last shared_ptr goes away; unsent bytes are dropped.
+%% notice: The handler's local shared_ptr keeps the Session alive after map entries are erased; the maps and pending set no longer reference it.
+flowchart TB
+  E["close_session(shared_ptr&lt;Session&gt; session)"] --> L{"session-&gt;fully_closed<br/>already true?"}
+  L -->|"yes"| RET0["return — idempotent latch"]
+  L -->|"no"| S1["1 · pending_connects.erase(session)"]
+  S1 --> S2["2 · if backend_node != nullptr:<br/>active_connections.fetch_sub(1)<br/>backend_node = nullptr"]
+  S2 --> S3["3 · if client_fd &gt;= 0:<br/>remove_epoll(client_fd) — EPOLL_CTL_DEL<br/>close(client_fd) · sessions.erase(client_fd)<br/>client_fd = -1"]
+  S3 --> S4["4 · if backend_fd &gt;= 0:<br/>remove_epoll(backend_fd) — EPOLL_CTL_DEL<br/>close(backend_fd) · sessions.erase(backend_fd)<br/>backend_fd = -1"]
+  S4 --> S5["5 · fully_closed = true"]
+  S5 --> RET1["return — buffers freed with the last shared_ptr"]
+
+  classDef entry fill:#F8FAFC,stroke:#64748B,color:#334155;
+  classDef step fill:#FFF7ED,stroke:#C2410C,color:#431407;
+  classDef cond fill:#FEF3C7,stroke:#B45309,color:#431407;
+  classDef ok fill:#ECFDF5,stroke:#059669,stroke-width:1.5px,color:#065F46;
+  class E,S1,S2,S3,S4,S5 step;
+  class L cond;
+  class RET0,RET1 ok;
